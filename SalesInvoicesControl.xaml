@@ -1,0 +1,176 @@
+﻿<UserControl x:Class="WarehouseSystem.Views.SalesInvoicesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             mc:Ignorable="d" 
+             d:DesignHeight="600" d:DesignWidth="1200">
+
+    <UserControl.Resources>
+        <!-- أنماط الأزرار -->
+        <Style x:Key="ActionButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="MinWidth" Value="100"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <!-- أنماط البحث -->
+        <Style x:Key="SearchBoxStyle" TargetType="TextBox">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="5"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- العنوان -->
+        <Border Grid.Row="0" Background="#2196F3" Padding="15">
+            <TextBlock Text="فواتير البيع" 
+                       FontSize="20" 
+                       FontWeight="Bold" 
+                       Foreground="White" 
+                       HorizontalAlignment="Center"/>
+        </Border>
+
+        <!-- شريط الأدوات والبحث -->
+        <Grid Grid.Row="1" Background="#F5F5F5" Margin="0,0,0,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- الأزرار العلوية -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="10" HorizontalAlignment="Left">
+                <Button Name="btnAddInvoice" 
+            Content="إضافة فاتورة" 
+            Background="#4CAF50" 
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnAddInvoice_Click"/>
+
+                <Button Name="btnEditInvoice" 
+            Content="تعديل فاتورة" 
+            Background="#FF9800" 
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnEditInvoice_Click"/>
+
+                <Button Name="btnDeleteInvoice" 
+            Content="حذف فاتورة" 
+            Background="#F44336" 
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnDeleteInvoice_Click"/>
+
+             <Button Name="btnRefresh" 
+            Content="تحديث" 
+            Background="#607D8B" 
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnRefresh_Click"/>
+            </StackPanel>
+
+       
+            <!-- شريط البحث والفلترة -->
+            <Grid Grid.Row="1" Margin="10,0,10,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBox Grid.Column="0" 
+                         Name="txtSearch" 
+                         Style="{StaticResource SearchBoxStyle}"
+                         Tag="البحث برقم الفاتورة أو العميل..."/>
+
+                <DatePicker Grid.Column="1" Name="dpFromDate" Margin="5,0" Height="30"/>
+                <DatePicker Grid.Column="2" Name="dpToDate" Margin="5,0" Height="30"/>
+
+                <Button Grid.Column="3" 
+                        Name="btnClearFilter" 
+                        Content="مسح الفلتر" 
+                        Background="#9E9E9E" 
+                        Foreground="White"
+                        Style="{StaticResource ActionButtonStyle}"/>
+            </Grid>
+        </Grid>
+
+        <!-- جدول الفواتير -->
+        <DataGrid Grid.Row="2" Name="dgInvoices"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  GridLinesVisibility="Horizontal"
+                  HeadersVisibility="Column"
+                  CanUserResizeColumns="True"
+                  CanUserSortColumns="True"
+                  AlternatingRowBackground="#F9F9F9">
+
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="رقم الفاتورة" Binding="{Binding InvoiceNumber}" Width="120"/>
+                <DataGridTextColumn Header="العميل" Binding="{Binding CustomerName}" Width="150"/>
+                <DataGridTextColumn Header="تاريخ الفاتورة" Binding="{Binding InvoiceDate, StringFormat=yyyy/MM/dd}" Width="100"/>
+                <DataGridTextColumn Header="إجمالي المبلغ" Binding="{Binding TotalAmount, StringFormat=N2}" Width="120">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Right"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="200"/>
+                <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, StringFormat=yyyy/MM/dd HH:mm}" Width="130"/>
+                <DataGridTemplateColumn Header="الإجراءات" Width="200">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button Content="عرض" Background="#2196F3" Foreground="White" Width="50" Height="25" Margin="2"/>
+                                <Button Content="تعديل" Background="#FF9800" Foreground="White" Width="50" Height="25" Margin="2"/>
+                                <Button Content="حذف" Background="#F44336" Foreground="White" Width="50" Height="25" Margin="2"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- شريط المعلومات السفلي -->
+        <Border Grid.Row="3" Background="#EEEEEE" Padding="10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <TextBlock Text="عدد الفواتير: " FontWeight="Bold"/>
+                    <TextBlock Name="lblTotalInvoices" Text="0" FontWeight="Bold" Foreground="#2196F3"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="20,0">
+                    <TextBlock Text="إجمالي المبلغ: " FontWeight="Bold"/>
+                    <TextBlock Name="lblTotalAmount" Text="0.00" FontWeight="Bold" Foreground="#4CAF50"/>
+                    <TextBlock Text=" جنيه" FontWeight="Bold"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <TextBlock Text="آخر تحديث: " FontWeight="Bold"/>
+                    <TextBlock Name="lblLastUpdate" FontWeight="Bold" Foreground="#666"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

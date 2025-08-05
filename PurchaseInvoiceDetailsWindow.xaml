@@ -1,0 +1,270 @@
+﻿<Window x:Class="WarehouseSystem.Windows.PurchaseInvoiceDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WarehouseSystem.Windows"
+        Title="تفاصيل فاتورة الشراء" 
+        Height="600" 
+        Width="900"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        MinHeight="500"
+        MinWidth="700">
+
+    <Window.Resources>
+        <!-- المحولات -->
+        <local:RowNumberConverter x:Key="RowNumberConverter"/>
+
+        <!-- أنماط الأزرار -->
+        <Style x:Key="ActionButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="MinWidth" Value="100"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <!-- أنماط النصوص -->
+        <Style x:Key="LabelStyle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="ValueStyle" TargetType="TextBlock">
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#333"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- العنوان -->
+        <Border Grid.Row="0" Background="#2196F3" Padding="15">
+            <TextBlock Text="تفاصيل فاتورة الشراء" 
+                      FontSize="18" 
+                      FontWeight="Bold" 
+                      Foreground="White" 
+                      HorizontalAlignment="Center"/>
+        </Border>
+
+        <!-- بيانات الفاتورة الأساسية -->
+        <Border Grid.Row="1" Background="#F8F9FA" Padding="20" Margin="10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- الصف الأول -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="رقم الفاتورة:" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Grid.Column="1" Name="lblInvoiceNumber" Style="{StaticResource ValueStyle}" FontWeight="Bold" Foreground="#2196F3"/>
+
+                    <TextBlock Grid.Column="2" Text="المورد:" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Grid.Column="3" Name="lblSupplierName" Style="{StaticResource ValueStyle}" FontWeight="Bold"/>
+
+                    <TextBlock Grid.Column="4" Text="التاريخ:" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Grid.Column="5" Name="lblInvoiceDate" Style="{StaticResource ValueStyle}"/>
+                </Grid>
+
+                <!-- الصف الثاني -->
+                <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="إجمالي المبلغ:" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Grid.Column="1" Name="lblTotalAmount" Style="{StaticResource ValueStyle}" FontWeight="Bold" FontSize="16" Foreground="#4CAF50"/>
+
+                    <TextBlock Grid.Column="2" Text="تاريخ الإنشاء:" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Grid.Column="3" Name="lblCreatedDate" Style="{StaticResource ValueStyle}"/>
+                </Grid>
+
+                <!-- الصف الثالث - الملاحظات -->
+                <Grid Grid.Row="2" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="ملاحظات:" Style="{StaticResource LabelStyle}" VerticalAlignment="Top"/>
+                    <Border Grid.Column="1" Background="White" BorderBrush="#DDD" BorderThickness="1" Padding="8" Margin="5">
+                        <TextBlock Name="lblNotes" TextWrapping="Wrap" Style="{StaticResource ValueStyle}" FontStyle="Italic"/>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- تفاصيل المنتجات -->
+        <Grid Grid.Row="2" Margin="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- عنوان التفاصيل -->
+            <Border Grid.Row="0" Background="#E3F2FD" Padding="15">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="تفاصيل المنتجات" FontSize="14" FontWeight="Bold"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock Text="عدد الأصناف: " FontWeight="Bold"/>
+                        <TextBlock Name="lblItemsCount" Text="0" FontWeight="Bold" Foreground="#2196F3"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- جدول التفاصيل -->
+            <DataGrid Grid.Row="1" 
+                     Name="dgDetails"
+                     AutoGenerateColumns="False"
+                     IsReadOnly="True"
+                     GridLinesVisibility="Horizontal"
+                     HeadersVisibility="Column"
+                     SelectionMode="Single"
+                     AlternatingRowBackground="#F9F9F9"
+                     CanUserResizeColumns="True"
+                     CanUserSortColumns="True"
+                     Margin="0,1,0,0">
+
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" 
+                                       Width="40">
+                        <DataGridTextColumn.Binding>
+                            <Binding RelativeSource="{RelativeSource AncestorType=DataGridRow}" 
+                                    Converter="{StaticResource RowNumberConverter}"/>
+                        </DataGridTextColumn.Binding>
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="المنتج" 
+                                       Binding="{Binding ProductName}" 
+                                       Width="250"/>
+
+                    <DataGridTextColumn Header="الباركود" 
+                                       Binding="{Binding Barcode}" 
+                                       Width="120">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                <Setter Property="FontFamily" Value="Consolas"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="الكمية" 
+                                       Binding="{Binding Quantity, StringFormat=N0}" 
+                                       Width="80">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="سعر الوحدة" 
+                                       Binding="{Binding UnitPrice, StringFormat=N2}" 
+                                       Width="100">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="الإجمالي" 
+                                       Binding="{Binding TotalPrice, StringFormat=N2}" 
+                                       Width="120">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                                <Setter Property="Foreground" Value="#4CAF50"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+
+        <!-- الإجماليات النهائية -->
+        <Border Grid.Row="3" Background="#E8F5E8" Padding="20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,30,0">
+                    <TextBlock Text="إجمالي الكمية: " FontWeight="Bold" FontSize="14"/>
+                    <TextBlock Name="lblTotalQuantity" Text="0" FontWeight="Bold" FontSize="14" Foreground="#2196F3"/>
+                    <TextBlock Text=" قطعة" FontWeight="Bold" FontSize="14"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <TextBlock Text="الإجمالي النهائي: " FontWeight="Bold" FontSize="16"/>
+                    <TextBlock Name="lblFinalTotal" Text="0.00" FontWeight="Bold" FontSize="18" Foreground="#4CAF50"/>
+                    <TextBlock Text=" جنيه" FontWeight="Bold" FontSize="16"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- أزرار التحكم -->
+        <Border Grid.Row="4" Background="#F0F0F0" Padding="15">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Name="btnEdit" 
+                       Content="تعديل الفاتورة" 
+                       Background="#FF9800" 
+                       Foreground="White"
+                       Style="{StaticResource ActionButtonStyle}"
+                       Click="BtnEdit_Click"/>
+
+                <Button Name="btnPrint" 
+                       Content="طباعة" 
+                       Background="#607D8B" 
+                       Foreground="White"
+                       Style="{StaticResource ActionButtonStyle}"
+                       Click="BtnPrint_Click"/>
+
+                <Button Name="btnClose" 
+                       Content="إغلاق" 
+                       Background="#9E9E9E" 
+                       Foreground="White"
+                       Style="{StaticResource ActionButtonStyle}"
+                       Click="BtnClose_Click"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
