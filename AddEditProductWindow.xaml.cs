@@ -1,7 +1,9 @@
-﻿using System;
+﻿using OfficeOpenXml;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using WarehouseSystem.Data;
@@ -344,5 +346,98 @@ namespace WarehouseSystem.Windows
                 return;
             }
         }
+
+        private void BtnImportFromExcel_Click(object sender, RoutedEventArgs e)
+        {
+            Microsoft.Win32.OpenFileDialog openFileDialog = new Microsoft.Win32.OpenFileDialog();
+            openFileDialog.Filter = "Excel Files (*.xlsx)|*.xlsx";
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                string filePath = openFileDialog.FileName;
+                ImportProductsFromExcel(filePath);
+            }
+        }
+
+
+
+        private void ImportProductsFromExcel(string filePath)
+        {
+            try
+            {
+                // السماح بالرخصة (حتى لو عليها تحذير)
+#pragma warning disable CS0618
+                ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+#pragma warning restore CS0618
+
+                using (var package = new ExcelPackage(new FileInfo(filePath)))
+                {
+                    ExcelWorksheet worksheet = package.Workbook.Worksheets[0];
+                    int rowCount = worksheet.Dimension.Rows;
+
+                    int addedCount = 0;
+                    List<string> skippedRows = new();
+
+                    for (int row = 2; row <= rowCount; row++) // ابدأ من الصف 2 لتخطي رؤوس الأعمدة
+                    {
+                        string barcode = worksheet.Cells[row, 1].Text?.Trim();
+                        string name = worksheet.Cells[row, 2].Text?.Trim();
+                        string referencePriceText = worksheet.Cells[row, 3].Text?.Trim();
+
+                        // تجاهل الصف إذا البيانات ناقصة
+                        if (string.IsNullOrWhiteSpace(barcode) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(referencePriceText))
+                        {
+                            skippedRows.Add($"الصف {row} - بيانات ناقصة");
+                            continue;
+                        }
+
+                        // محاولة تحويل السعر
+                        if (!decimal.TryParse(referencePriceText, out decimal referencePrice))
+                        {
+                            skippedRows.Add($"الصف {row} - السعر غير صحيح: {referencePriceText}");
+                            continue;
+                        }
+
+                        // التحقق من التكرار
+                        if (IsBarcodeExists(barcode))
+                        {
+                            skippedRows.Add($"الصف {row} - الباركود مكرر: {barcode}");
+                            continue;
+                        }
+
+                        // تنفيذ الإضافة
+                        string query = @"
+                    INSERT INTO Products (Barcode, ProductName, ReferencePrice, CreatedDate)
+                    VALUES (@Barcode, @ProductName, @ReferencePrice, @CreatedDate)";
+
+                        var parameters = new Dictionary<string, object>
+                {
+                    { "@Barcode", barcode },
+                    { "@ProductName", name },
+                    { "@ReferencePrice", referencePrice },
+                    { "@CreatedDate", DateTime.Now }
+                };
+
+                        int rows = dbHelper.ExecuteNonQuery(query, parameters);
+                        if (rows > 0)
+                            addedCount++;
+                    }
+
+                    // إظهار النتيجة
+                    string message = $"✅ تم استيراد {addedCount} منتج بنجاح.";
+                    if (skippedRows.Count > 0)
+                    {
+                        message += "\n\n⚠️ المنتجات المتخطاة:\n" + string.Join("\n", skippedRows);
+                    }
+
+                    MessageBox.Show(message, "نتيجة الاستيراد", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("فشل في استيراد البيانات من Excel:\n" + ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
     }
 }

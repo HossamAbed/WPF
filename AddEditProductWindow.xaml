@@ -120,7 +120,7 @@
                            FontSize="10" 
                            Visibility="Collapsed"
                            Margin="0,2,0,0"/>
-
+                    
                 <!-- معلومات إضافية للتعديل -->
                 <Border x:Name="pnlEditInfo" 
                         Background="#FFF3E5F5" 
@@ -175,6 +175,11 @@
                         Content="حفظ" 
                         Style="{StaticResource ModernButton}"
                         Click="BtnSave_Click"/>
+
+                <Button 
+                    Content="+ اضافة من اكسيل" 
+                    Style="{StaticResource ModernButton}"
+                    Click="BtnImportFromExcel_Click" />
                 <Button Content="إلغاء" 
                         Style="{StaticResource CancelButton}"
                         Click="BtnCancel_Click"/>

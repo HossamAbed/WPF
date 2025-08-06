@@ -230,7 +230,9 @@ namespace WarehouseSystem.Controls
         {
             LoadProducts();
         }
+
     }
+
 
     // فئة مساعدة لعرض البيانات
     public class ProductViewModel

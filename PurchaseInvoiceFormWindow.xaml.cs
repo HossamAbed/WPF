@@ -12,15 +12,19 @@ namespace WarehouseSystem.Windows
 {
     public partial class PurchaseInvoiceFormWindow : Window
     {
+        // الخصائص الموجودة عندك خلاص
         private readonly PurchaseInvoiceService _purchaseService;
         private readonly ObservableCollection<PurchaseInvoiceDetail> _invoiceDetails;
-
-        // سيتم استبدالها بالـ Services الحقيقية عند إنشائها
         private List<Supplier> _suppliers;
         private List<Product> _products;
-
-        private int? _invoiceId; // للتمييز بين إضافة وتعديل
+        private int? _invoiceId;
         private bool _isEditMode;
+
+        // === الخصائص الجديدة المُحسَّنة ===
+        private List<Product> _allProducts;
+        private List<Product> _filteredProducts;
+        private Product _selectedProduct;
+        private System.Timers.Timer _searchTimer;
 
         public PurchaseInvoiceFormWindow(int? invoiceId = null)
         {
@@ -36,6 +40,10 @@ namespace WarehouseSystem.Windows
 
             if (_isEditMode)
                 LoadInvoiceForEdit();
+
+            // === تهيئة النظام الجديد ===
+            SetupSearchTimer();
+            LoadQuickProducts();
         }
 
         #region التهيئة
@@ -64,7 +72,15 @@ namespace WarehouseSystem.Windows
             txtQuantity.TextChanged += ValidateNumericInput;
             txtUnitPrice.TextChanged += ValidateNumericInput;
 
-            cmbProduct.SelectionChanged += CmbProduct_SelectionChanged;
+            // إخفاء قسم المنتج المختار في البداية
+            if (gridSelectedProduct != null)
+                gridSelectedProduct.Visibility = Visibility.Collapsed;
+
+            // التركيز على البحث
+            if (txtProductSearch != null)
+            {
+                txtProductSearch.Focus();
+            }
         }
 
         private async void LoadData()
@@ -78,11 +94,11 @@ namespace WarehouseSystem.Windows
                 {
                     _suppliers = LoadSuppliersTemporary();
                     _products = LoadProductsTemporary();
+                    _allProducts = _products;
                 });
 
                 // ربط البيانات
                 cmbSupplier.ItemsSource = _suppliers;
-                cmbProduct.ItemsSource = _products;
 
             }
             catch (Exception ex)
@@ -136,50 +152,366 @@ namespace WarehouseSystem.Windows
 
         #endregion
 
-        #region أحداث المنتجات
+        #region البحث السريع والباركود
 
-        private void CmbProduct_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        // إعداد Timer للبحث المؤجل
+        private void SetupSearchTimer()
         {
-            if (cmbProduct.SelectedItem is Product selectedProduct)
+            _searchTimer = new System.Timers.Timer(300); // 300ms للاستجابة السريعة
+            _searchTimer.Elapsed += SearchTimer_Elapsed;
+            _searchTimer.AutoReset = false;
+        }
+
+        // البحث في النص - Event Handler المفقود
+        private void TxtProductSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            _searchTimer?.Stop();
+            _searchTimer?.Start();
+        }
+
+        // البحث المؤجل (لتجنب البحث مع كل حرف)
+        private void SearchTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
+        {
+            Dispatcher.Invoke(() =>
             {
-                // تعيين السعر المرجعي تلقائياً
-                txtUnitPrice.Text = selectedProduct.ReferencePrice.ToString("F2");
+                if (txtProductSearch != null)
+                    SearchProducts(txtProductSearch.Text);
+            });
+        }
+
+        // البحث في المنتجات - محسن ومطور
+        private void SearchProducts(string searchText)
+        {
+            if (string.IsNullOrEmpty(searchText) || searchText.Length < 2)
+            {
+                if (borderSearchResults != null)
+                    borderSearchResults.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            searchText = searchText.ToLower().Trim();
+
+            // بحث متقدم في الاسم، الكود، والباركود
+            _filteredProducts = _allProducts?.Where(p =>
+                (p.ProductName != null && p.ProductName.ToLower().Contains(searchText)) ||
+                (p.Barcode != null && p.Barcode.ToLower().Contains(searchText))
+            ).Take(15).ToList() ?? new List<Product>(); // أول 15 نتيجة للسرعة
+
+            if (lstSearchResults != null)
+            {
+                lstSearchResults.ItemsSource = _filteredProducts;
+            }
+
+            if (borderSearchResults != null)
+            {
+                borderSearchResults.Visibility = _filteredProducts.Any() ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            // اختيار أول عنصر تلقائياً للتنقل السريع بالكيبورد
+            if (_filteredProducts.Any() && lstSearchResults != null)
+            {
+                lstSearchResults.SelectedIndex = 0;
             }
         }
 
+        // البحث بالباركود - Event Handler المفقود
+        private void TxtBarcode_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (txtBarcode == null) return;
+
+            string barcode = txtBarcode.Text.Trim();
+
+            if (string.IsNullOrEmpty(barcode) || barcode.Length < 3)
+                return;
+
+            // البحث في الباركود
+            var product = _allProducts?.FirstOrDefault(p =>
+                p.Barcode != null && p.Barcode.Equals(barcode, StringComparison.OrdinalIgnoreCase));
+
+            if (product != null)
+            {
+                SelectProduct(product);
+                txtBarcode.Clear(); // مسح الباركود بعد الاختيار
+            }
+        }
+
+        // معالجة الضغط على المفاتيح في البحث - Event Handler المفقود
+        private void TxtProductSearch_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && _filteredProducts?.Any() == true)
+            {
+                SelectProduct(_filteredProducts.First());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Down && lstSearchResults?.Items.Count > 0)
+            {
+                lstSearchResults.Focus();
+                lstSearchResults.SelectedIndex = 0;
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                ClearSelection();
+                e.Handled = true;
+            }
+        }
+
+        // معالجة الضغط على المفاتيح في الباركود - Event Handler المفقود
+        private void TxtBarcode_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                TxtBarcode_TextChanged(sender, null);
+                e.Handled = true;
+            }
+        }
+
+        #endregion
+
+        #region اختيار المنتجات
+
+        // اختيار منتج من نتائج البحث - Event Handler المفقود
+        private void LstSearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // فقط نعرض المعاينة، الاختيار الفعلي يتم بـ Enter أو النقر المزدوج
+            if (lstSearchResults?.SelectedItem is Product product)
+            {
+                // يمكن إضافة معاينة سريعة هنا لاحقاً
+            }
+        }
+
+        // معالجة الضغط على المفاتيح في قائمة النتائج - Event Handler المفقود
+        private void LstSearchResults_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && lstSearchResults?.SelectedItem is Product product)
+            {
+                SelectProduct(product);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                if (txtProductSearch != null)
+                {
+                    txtProductSearch.Focus();
+                }
+                e.Handled = true;
+            }
+        }
+
+        // اختيار منتج - محسن
+        private void SelectProduct(Product product)
+        {
+            if (product == null) return;
+
+            _selectedProduct = product;
+
+            // إخفاء نتائج البحث
+            if (borderSearchResults != null)
+                borderSearchResults.Visibility = Visibility.Collapsed;
+
+            // مسح نص البحث
+            if (txtProductSearch != null)
+                txtProductSearch.Clear();
+
+            // عرض تفاصيل المنتج
+            ShowSelectedProductDetails(product);
+
+            // التركيز على الكمية
+            if (txtQuantity != null)
+            {
+                txtQuantity.Focus();
+                txtQuantity.SelectAll();
+            }
+        }
+
+        // عرض تفاصيل المنتج المختار - محسن
+        private void ShowSelectedProductDetails(Product product)
+        {
+            if (product == null) return;
+
+            // تحديث التسميات
+            if (lblSelectedProductName != null)
+                lblSelectedProductName.Text = product.ProductName ?? "غير محدد";
+
+           
+
+            if (lblSelectedProductStock != null)
+                lblSelectedProductStock.Text = $"السعر المرجعي: {product.ReferencePrice:F2} جنيه";
+
+            // تعيين السعر الافتراضي
+            if (txtUnitPrice != null)
+                txtUnitPrice.Text = product.ReferencePrice.ToString("F2");
+
+            // إعادة تعيين الكمية للافتراضي
+            if (txtQuantity != null)
+                txtQuantity.Text = "1";
+
+            // إظهار قسم المنتج المختار
+            if (gridSelectedProduct != null)
+                gridSelectedProduct.Visibility = Visibility.Visible;
+        }
+
+        // إلغاء الاختيار - Event Handler المفقود
+        private void BtnClearSelection_Click(object sender, RoutedEventArgs e)
+        {
+            ClearSelection();
+        }
+
+        private void ClearSelection()
+        {
+            _selectedProduct = null;
+
+            if (gridSelectedProduct != null)
+                gridSelectedProduct.Visibility = Visibility.Collapsed;
+
+            if (txtProductSearch != null)
+                txtProductSearch.Clear();
+
+            if (txtBarcode != null)
+                txtBarcode.Clear();
+
+            if (txtQuantity != null)
+                txtQuantity.Text = "1";
+
+            if (txtUnitPrice != null)
+                txtUnitPrice.Clear();
+
+            if (borderSearchResults != null)
+                borderSearchResults.Visibility = Visibility.Collapsed;
+
+            if (txtProductSearch != null)
+                txtProductSearch.Focus();
+        }
+
+        #endregion
+
+        #region التحقق من المدخلات
+
+        // التحقق من صحة إدخال الأرقام - Event Handler المفقود
+        private void TxtQuantity_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        {
+            // السماح بالأرقام فقط
+            e.Handled = !IsTextNumeric(e.Text, false);
+        }
+
+        private void TxtUnitPrice_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        {
+            // السماح بالأرقام والعلامة العشرية
+            e.Handled = !IsTextNumeric(e.Text, true);
+        }
+
+        // التحقق من كون النص رقمي
+        private bool IsTextNumeric(string text, bool allowDecimal = false)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+
+            foreach (char c in text)
+            {
+                if (!char.IsDigit(c))
+                {
+                    if (allowDecimal && (c == '.' || c == ','))
+                        continue;
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // معالجة الضغط على المفاتيح في الكمية - Event Handler المفقود
+        private void TxtQuantity_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                if (txtUnitPrice != null)
+                {
+                    txtUnitPrice.Focus();
+                    txtUnitPrice.SelectAll();
+                }
+                e.Handled = true;
+            }
+        }
+
+        // معالجة الضغط على المفاتيح في السعر - Event Handler المفقود
+        private void TxtUnitPrice_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                BtnAddProduct_Click(btnAddProduct, new RoutedEventArgs());
+                e.Handled = true;
+            }
+        }
+
+        #endregion
+
+        #region أحداث المنتجات
+
         private void BtnAddProduct_Click(object sender, RoutedEventArgs e)
         {
+            // استخدام المنتج المختار من النظام الجديد
+            Product selectedProduct = _selectedProduct;
+
+            if (selectedProduct == null)
+            {
+                MessageBox.Show("يرجى اختيار منتج أولاً", "تنبيه",
+                               MessageBoxButton.OK, MessageBoxImage.Warning);
+
+                if (txtProductSearch != null)
+                    txtBarcode.Focus();
+                return;
+            }
+
             if (!ValidateProductInput()) return;
 
             try
             {
-                var selectedProduct = cmbProduct.SelectedItem as Product;
                 int quantity = int.Parse(txtQuantity.Text);
                 decimal unitPrice = decimal.Parse(txtUnitPrice.Text);
 
                 // التحقق من عدم تكرار المنتج
-                if (_invoiceDetails.Any(d => d.ProductId == selectedProduct.ProductId))
+                var existingDetail = _invoiceDetails.FirstOrDefault(d => d.ProductId == selectedProduct.ProductId);
+                if (existingDetail != null)
                 {
-                    MessageBox.Show("المنتج موجود مسبقاً في الفاتورة", "تنبيه",
-                                   MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    var result = MessageBox.Show(
+                        $"المنتج موجود في الفاتورة بكمية {existingDetail.Quantity}\nهل تريد زيادة الكمية؟",
+                        "منتج موجود",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        existingDetail.Quantity += quantity;
+                        existingDetail.TotalPrice = existingDetail.Quantity * existingDetail.UnitPrice;
+
+                        // تحديث الجدول
+                        dgDetails.ItemsSource = null;
+                        dgDetails.ItemsSource = _invoiceDetails;
+                        UpdateTotals();
+                    }
+                }
+                else
+                {
+                    // إضافة المنتج الجديد
+                    var detail = new PurchaseInvoiceDetail
+                    {
+                        ProductId = selectedProduct.ProductId,
+                        ProductName = selectedProduct.ProductName,
+                        Barcode = selectedProduct.Barcode,
+                        Quantity = quantity,
+                        UnitPrice = unitPrice
+                    };
+
+                    _invoiceDetails.Add(detail);
                 }
 
-                // إضافة المنتج
-                var detail = new PurchaseInvoiceDetail
-                {
-                    ProductId = selectedProduct.ProductId,
-                    ProductName = selectedProduct.ProductName,
-                    Barcode = selectedProduct.Barcode,
-                    Quantity = quantity,
-                    UnitPrice = unitPrice
-                };
-
-                _invoiceDetails.Add(detail);
+                // إضافة المنتج للمنتجات السريعة
+                AddToQuickProducts(selectedProduct);
 
                 // مسح البيانات المدخلة
-                ClearProductInput();
-                cmbProduct.Focus();
+                ClearSelection();
+
+                // التركيز على البحث
+                if (txtProductSearch != null)
+                    txtBarcode.Focus();
             }
             catch (Exception ex)
             {
@@ -202,6 +534,113 @@ namespace WarehouseSystem.Windows
                     _invoiceDetails.Remove(detail);
                 }
             }
+        }
+
+        #endregion
+
+        #region المنتجات السريعة
+
+        // تحميل المنتجات السريعة - محسن
+        private void LoadQuickProducts()
+        {
+            if (pnlQuickProducts == null || _allProducts == null) return;
+
+            // تحميل أول 12 منتج كأمثلة (يمكن تحسينها لاحقاً لتكون الأكثر استخداماً)
+            var quickProducts = _allProducts.Take(12).ToList();
+
+            pnlQuickProducts.Children.Clear();
+
+            foreach (var product in quickProducts)
+            {
+                var btn = new Button
+                {
+                    Content = product.ProductName?.Length > 12 ?
+                             product.ProductName.Substring(0, 12) + "..." :
+                             product.ProductName ?? "غير محدد",
+                    Tag = product,
+                    Height = 30,
+                    MinWidth = 90,
+                    MaxWidth = 120,
+                    Margin = new Thickness(3, 2, 3, 2),
+                    Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(33, 150, 243)),
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.White),
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 10,
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = product.ProductName
+                };
+
+                btn.Click += QuickProductBtn_Click;
+                pnlQuickProducts.Children.Add(btn);
+            }
+        }
+
+        // النقر على منتج سريع
+        private void QuickProductBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is Product product)
+            {
+                SelectProduct(product);
+            }
+        }
+
+        // إضافة منتج للمنتجات السريعة - محسن
+        private void AddToQuickProducts(Product product)
+        {
+            if (pnlQuickProducts == null || product == null) return;
+
+            // البحث عن الزر الموجود
+            var existingBtn = pnlQuickProducts.Children.OfType<Button>()
+                .FirstOrDefault(b => b.Tag is Product p && p.ProductId == product.ProductId);
+
+            if (existingBtn == null && pnlQuickProducts.Children.Count < 16)
+            {
+                // إضافة زر جديد في البداية
+                var btn = new Button
+                {
+                    Content = product.ProductName?.Length > 12 ?
+                             product.ProductName.Substring(0, 12) + "..." :
+                             product.ProductName ?? "غير محدد",
+                    Tag = product,
+                    Height = 30,
+                    MinWidth = 90,
+                    MaxWidth = 120,
+                    Margin = new Thickness(3, 2, 3, 2),
+                    Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(76, 175, 80)),
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.White),
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 10,
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = $"تم إضافته مؤخراً: {product.ProductName}"
+                };
+
+                btn.Click += QuickProductBtn_Click;
+                pnlQuickProducts.Children.Insert(0, btn);
+
+                // حذف الزر الأخير إذا تجاوزنا الحد الأقصى
+                if (pnlQuickProducts.Children.Count > 16)
+                {
+                    pnlQuickProducts.Children.RemoveAt(pnlQuickProducts.Children.Count - 1);
+                }
+            }
+        }
+
+        #endregion
+
+        #region البحث المتقدم
+
+        // نافذة البحث المتقدم - Event Handler المفقود
+        private void BtnAdvancedSearch_Click(object sender, RoutedEventArgs e)
+        {
+            // يمكن تطوير نافذة بحث متقدمة لاحقاً
+            MessageBox.Show("البحث المتقدم - سيتم تطبيقه في التحديث القادم\n\n" +
+                           "المميزات القادمة:\n" +
+                           "• البحث بالتصنيف\n" +
+                           "• البحث بالمورد\n" +
+                           "• فلترة بالسعر\n" +
+                           "• ترتيب النتائج",
+                           "قريباً",
+                           MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         #endregion
@@ -322,7 +761,9 @@ namespace WarehouseSystem.Windows
             {
                 MessageBox.Show("يجب إضافة منتج واحد على الأقل", "بيانات ناقصة",
                                MessageBoxButton.OK, MessageBoxImage.Warning);
-                cmbProduct.Focus();
+
+                if (txtProductSearch != null)
+                    txtProductSearch.Focus();
                 return false;
             }
 
@@ -342,29 +783,37 @@ namespace WarehouseSystem.Windows
 
         private bool ValidateProductInput()
         {
-            if (cmbProduct.SelectedValue == null)
+            if (_selectedProduct == null)
             {
                 MessageBox.Show("يجب اختيار المنتج", "بيانات ناقصة",
                                MessageBoxButton.OK, MessageBoxImage.Warning);
-                cmbProduct.Focus();
+
+                if (txtProductSearch != null)
+                    txtProductSearch.Focus();
                 return false;
             }
 
-            if (!int.TryParse(txtQuantity.Text, out int quantity) || quantity <= 0)
+            if (!int.TryParse(txtQuantity?.Text, out int quantity) || quantity <= 0)
             {
                 MessageBox.Show("يجب إدخال كمية صحيحة أكبر من صفر", "بيانات غير صحيحة",
                                MessageBoxButton.OK, MessageBoxImage.Warning);
-                txtQuantity.Focus();
-                txtQuantity.SelectAll();
+                if (txtQuantity != null)
+                {
+                    txtQuantity.Focus();
+                    txtQuantity.SelectAll();
+                }
                 return false;
             }
 
-            if (!decimal.TryParse(txtUnitPrice.Text, out decimal unitPrice) || unitPrice <= 0)
+            if (!decimal.TryParse(txtUnitPrice?.Text, out decimal unitPrice) || unitPrice <= 0)
             {
                 MessageBox.Show("يجب إدخال سعر صحيح أكبر من صفر", "بيانات غير صحيحة",
                                MessageBoxButton.OK, MessageBoxImage.Warning);
-                txtUnitPrice.Focus();
-                txtUnitPrice.SelectAll();
+                if (txtUnitPrice != null)
+                {
+                    txtUnitPrice.Focus();
+                    txtUnitPrice.SelectAll();
+                }
                 return false;
             }
 
@@ -405,15 +854,11 @@ namespace WarehouseSystem.Windows
 
         private void UpdateTotals()
         {
-            lblTotalItems.Text = _invoiceDetails.Count.ToString();
-            lblTotalAmount.Text = _invoiceDetails.Sum(d => d.TotalPrice).ToString("N2");
-        }
+            if (lblTotalItems != null)
+                lblTotalItems.Text = _invoiceDetails.Count.ToString();
 
-        private void ClearProductInput()
-        {
-            cmbProduct.SelectedIndex = -1;
-            txtQuantity.Text = "1";
-            txtUnitPrice.Text = "";
+            if (lblTotalAmount != null)
+                lblTotalAmount.Text = _invoiceDetails.Sum(d => d.TotalPrice).ToString("N2");
         }
 
         private void ClearAllData()
@@ -421,9 +866,10 @@ namespace WarehouseSystem.Windows
             txtInvoiceNumber.Text = _isEditMode ? txtInvoiceNumber.Text : _purchaseService.GenerateInvoiceNumber();
             cmbSupplier.SelectedIndex = -1;
             dpInvoiceDate.SelectedDate = DateTime.Today;
-            txtNotes.Text = "";
+            if (txtNotes != null)
+                txtNotes.Text = "";
             _invoiceDetails.Clear();
-            ClearProductInput();
+            ClearSelection();
         }
 
         #endregion
@@ -447,15 +893,17 @@ namespace WarehouseSystem.Windows
                     {
                         SupplierId = Convert.ToInt32(row["SupplierId"]),
                         SupplierName = row["SupplierName"].ToString(),
-                        Phone = row["Phone"].ToString(),
-                        Address = row["Address"].ToString(),
+                        Phone = row["Phone"]?.ToString(),
+                        Address = row["Address"]?.ToString(),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"])
                     });
                 }
                 return suppliers;
             }
-            catch
+            catch (Exception ex)
             {
+                MessageBox.Show($"خطأ في تحميل الموردين: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
                 return new List<Supplier>();
             }
         }
@@ -468,7 +916,11 @@ namespace WarehouseSystem.Windows
             try
             {
                 var dbHelper = new WarehouseSystem.Data.DatabaseHelper();
-                var dt = dbHelper.ExecuteQuery("SELECT * FROM Products ORDER BY ProductName");
+                var dt = dbHelper.ExecuteQuery(@"
+                    SELECT ProductId, Barcode, ProductName, ReferencePrice, 
+                           MinimumStock, CreatedDate
+                    FROM Products 
+                    ORDER BY ProductName");
 
                 var products = new List<Product>();
                 foreach (System.Data.DataRow row in dt.Rows)
@@ -476,8 +928,8 @@ namespace WarehouseSystem.Windows
                     products.Add(new Product
                     {
                         ProductId = Convert.ToInt32(row["ProductId"]),
-                        Barcode = row["Barcode"].ToString(),
-                        ProductName = row["ProductName"].ToString(),
+                        Barcode = row["Barcode"]?.ToString(),
+                        ProductName = row["ProductName"]?.ToString(),
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
                         MinimumStock = Convert.ToInt32(row["MinimumStock"]),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"])
@@ -485,391 +937,26 @@ namespace WarehouseSystem.Windows
                 }
                 return products;
             }
-            catch
+            catch (Exception ex)
             {
+                MessageBox.Show($"خطأ في تحميل المنتجات: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
                 return new List<Product>();
             }
         }
 
         #endregion
+
+        #region تنظيف الموارد
+
+        // تنظيف الموارد عند إغلاق النافذة
+        protected override void OnClosed(EventArgs e)
+        {
+            _searchTimer?.Stop();
+            _searchTimer?.Dispose();
+            base.OnClosed(e);
+        }
+
+        #endregion
     }
 }
-
-//using System;
-//using System.Collections.Generic;
-//using System.Collections.ObjectModel;
-//using System.Linq;
-//using System.Threading.Tasks;
-//using System.Windows;
-//using System.Windows.Controls;
-//using System.Windows.Input;
-//using WarehouseSystem.Models;
-//using WarehouseSystem.Services;
-
-//public partial class PurchaseInvoiceFormWindow : Window
-//{
-//    // المتغيرات الخاصة بالـ AutoComplete
-//    private List<Product> allProducts;
-//    private Product selectedProduct;
-//    private ObservableCollection<Product> productSuggestions;
-
-//    // متغير للتحكم في إظهار/إخفاء الاقتراحات
-//    private bool isNavigatingWithKeyboard = false;
-
-//    private async void LoadProducts()
-//    {
-//        try
-//        {
-//            // تحميل جميع المنتجات (يفترض وجود ProductService)
-//            var productService = new ProductService(); // أو استخدم الطريقة المناسبة لديك
-//            allProducts = await productService.GetAllProductsAsync();
-
-//            // تهيئة قائمة الاقتراحات
-//            productSuggestions = new ObservableCollection<Product>();
-//            lstSuggestions.ItemsSource = productSuggestions;
-//        }
-//        catch (Exception ex)
-//        {
-//            MessageBox.Show($"خطأ في تحميل المنتجات: {ex.Message}", "خطأ", 
-//                          MessageBoxButton.OK, MessageBoxImage.Error);
-//        }
-//    }
-
-//    #region أحداث البحث والـ AutoComplete
-
-//    private void TxtProductSearch_TextChanged(object sender, TextChangedEventArgs e)
-//    {
-//        if (isNavigatingWithKeyboard) return;
-
-//        var searchText = txtProductSearch.Text.Trim();
-
-//        if (string.IsNullOrEmpty(searchText))
-//        {
-//            HideSuggestions();
-//            ClearSelectedProduct();
-//            return;
-//        }
-
-//        // البحث في المنتجات
-//        var suggestions = FilterProducts(searchText);
-
-//        productSuggestions.Clear();
-//        foreach (var product in suggestions.Take(10)) // أقصى 10 اقتراحات
-//        {
-//            productSuggestions.Add(product);
-//        }
-
-//        if (productSuggestions.Count > 0)
-//        {
-//            ShowSuggestions();
-//        }
-//        else
-//        {
-//            HideSuggestions();
-//        }
-//    }
-
-//    private List<Product> FilterProducts(string searchText)
-//    {
-//        if (allProducts == null) return new List<Product>();
-
-//        var lowerSearchText = searchText.ToLower();
-
-//        return allProducts.Where(p => 
-//            p.ProductName.ToLower().Contains(lowerSearchText) ||
-//            p.Barcode.ToLower().Contains(lowerSearchText)
-//        ).OrderBy(p => p.ProductName).ToList();
-//    }
-
-//    private void TxtProductSearch_KeyDown(object sender, KeyEventArgs e)
-//    {
-//        switch (e.Key)
-//        {
-//            case Key.Down:
-//                if (popupSuggestions.IsOpen && lstSuggestions.Items.Count > 0)
-//                {
-//                    isNavigatingWithKeyboard = true;
-//                    lstSuggestions.Focus();
-//                    lstSuggestions.SelectedIndex = 0;
-//                    e.Handled = true;
-//                }
-//                break;
-
-//            case Key.Enter:
-//                if (lstSuggestions.SelectedItem != null)
-//                {
-//                    SelectProduct(lstSuggestions.SelectedItem as Product);
-//                }
-//                else if (productSuggestions.Count == 1)
-//                {
-//                    SelectProduct(productSuggestions[0]);
-//                }
-//                e.Handled = true;
-//                break;
-
-//            case Key.Escape:
-//                HideSuggestions();
-//                e.Handled = true;
-//                break;
-//        }
-//    }
-
-//    private void TxtProductSearch_GotFocus(object sender, RoutedEventArgs e)
-//    {
-//        // إظهار placeholder text
-//        if (string.IsNullOrEmpty(txtProductSearch.Text))
-//        {
-//            txtProductSearch.Foreground = System.Windows.Media.Brushes.Gray;
-//            txtProductSearch.Text = txtProductSearch.Tag.ToString();
-//        }
-//    }
-
-//    private void TxtProductSearch_LostFocus(object sender, RoutedEventArgs e)
-//    {
-//        // إخفاء placeholder text
-//        if (txtProductSearch.Text == txtProductSearch.Tag.ToString())
-//        {
-//            txtProductSearch.Text = "";
-//            txtProductSearch.Foreground = System.Windows.Media.Brushes.Black;
-//        }
-
-//        // إخفاء الاقتراحات بعد فترة قصيرة
-//        Task.Delay(200).ContinueWith(_ =>
-//        {
-//            Dispatcher.Invoke(() => HideSuggestions());
-//        });
-//    }
-
-//    #endregion
-
-//    #region أحداث قائمة الاقتراحات
-
-//    private void LstSuggestions_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-//    {
-//        if (lstSuggestions.SelectedItem is Product product)
-//        {
-//            SelectProduct(product);
-//        }
-//    }
-
-//    private void LstSuggestions_KeyDown(object sender, KeyEventArgs e)
-//    {
-//        switch (e.Key)
-//        {
-//            case Key.Enter:
-//                if (lstSuggestions.SelectedItem is Product product)
-//                {
-//                    SelectProduct(product);
-//                }
-//                e.Handled = true;
-//                break;
-
-//            case Key.Escape:
-//                HideSuggestions();
-//                txtProductSearch.Focus();
-//                e.Handled = true;
-//                break;
-
-//            case Key.Up:
-//                if (lstSuggestions.SelectedIndex == 0)
-//                {
-//                    txtProductSearch.Focus();
-//                    e.Handled = true;
-//                }
-//                break;
-//        }
-//    }
-
-//    #endregion
-
-//    #region أحداث حقول الإدخال
-
-//    private void TxtQuantity_KeyDown(object sender, KeyEventArgs e)
-//    {
-//        if (e.Key == Key.Enter)
-//        {
-//            txtUnitPrice.Focus();
-//        }
-//    }
-
-//    private void TxtUnitPrice_KeyDown(object sender, KeyEventArgs e)
-//    {
-//        if (e.Key == Key.Enter)
-//        {
-//            BtnAddProduct_Click(sender, null);
-//        }
-//    }
-
-//    #endregion
-
-//    #region وظائف مساعدة
-
-//    private void ShowSuggestions()
-//    {
-//        popupSuggestions.IsOpen = true;
-//    }
-
-//    private void HideSuggestions()
-//    {
-//        popupSuggestions.IsOpen = false;
-//        isNavigatingWithKeyboard = false;
-//    }
-
-//    private void SelectProduct(Product product)
-//    {
-//        if (product == null) return;
-
-//        selectedProduct = product;
-//        txtProductSearch.Text = product.ProductName;
-//        txtProductSearch.Foreground = System.Windows.Media.Brushes.Black;
-
-//        // إظهار معلومات المنتج
-//        ShowProductInfo(product);
-
-//        // إخفاء الاقتراحات
-//        HideSuggestions();
-
-//        // وضع السعر المرجعي إذا كان متوفراً
-//        if (product.ReferencePrice > 0)
-//        {
-//            txtUnitPrice.Text = product.ReferencePrice.ToString("N2");
-//        }
-
-//        // التركيز على حقل الكمية
-//        txtQuantity.Focus();
-//        txtQuantity.SelectAll();
-//    }
-
-//    private void ShowProductInfo(Product product)
-//    {
-//        lblSelectedProduct.Text = product.ProductName;
-//        lblSelectedBarcode.Text = product.Barcode;
-//        lblReferencePrice.Text = product.ReferencePrice.ToString("N2");
-//        gridProductInfo.Visibility = Visibility.Visible;
-//    }
-
-//    private void ClearSelectedProduct()
-//    {
-//        selectedProduct = null;
-//        gridProductInfo.Visibility = Visibility.Collapsed;
-//        txtUnitPrice.Text = "";
-//    }
-
-//    private void BtnFocusSearch_Click(object sender, RoutedEventArgs e)
-//    {
-//        txtProductSearch.Focus();
-//        txtProductSearch.SelectAll();
-//    }
-
-//    // تعديل الدالة الأصلية لإضافة المنتج
-//    private void BtnAddProduct_Click(object sender, RoutedEventArgs e)
-//    {
-//        try
-//        {
-//            // التحقق من اختيار المنتج
-//            if (selectedProduct == null)
-//            {
-//                MessageBox.Show("يرجى اختيار منتج من قائمة البحث", "تنبيه", 
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//                txtProductSearch.Focus();
-//                return;
-//            }
-
-//            // التحقق من الكمية
-//            if (!decimal.TryParse(txtQuantity.Text, out decimal quantity) || quantity <= 0)
-//            {
-//                MessageBox.Show("يرجى إدخال كمية صحيحة", "تنبيه", 
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//                txtQuantity.Focus();
-//                return;
-//            }
-
-//            // التحقق من السعر
-//            if (!decimal.TryParse(txtUnitPrice.Text, out decimal unitPrice) || unitPrice <= 0)
-//            {
-//                MessageBox.Show("يرجى إدخال سعر صحيح", "تنبيه", 
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//                txtUnitPrice.Focus();
-//                return;
-//            }
-
-//            // التحقق من عدم تكرار المنتج
-//            var existingDetail = invoiceDetails.FirstOrDefault(d => d.ProductId == selectedProduct.ProductId);
-//            if (existingDetail != null)
-//            {
-//                // تحديث الكمية والسعر للمنتج الموجود
-//                existingDetail.Quantity += quantity;
-//                existingDetail.UnitPrice = unitPrice; // أو يمكنك حساب متوسط السعر
-//                existingDetail.UpdateTotalPrice();
-//            }
-//            else
-//            {
-//                // إضافة منتج جديد
-//                var detail = new PurchaseInvoiceDetail
-//                {
-//                    ProductId = selectedProduct.ProductId,
-//                    ProductName = selectedProduct.ProductName,
-//                    Barcode = selectedProduct.Barcode,
-//                    Quantity = quantity,
-//                    UnitPrice = unitPrice
-//                };
-//                detail.UpdateTotalPrice();
-
-//                invoiceDetails.Add(detail);
-//            }
-
-//            // تحديث الإجماليات
-//            UpdateTotals();
-
-//            // مسح الحقول للإدخال التالي
-//            ClearProductInputs();
-
-//            // التركيز على البحث للمنتج التالي
-//            txtProductSearch.Focus();
-//        }
-//        catch (Exception ex)
-//        {
-//            MessageBox.Show($"خطأ في إضافة المنتج: {ex.Message}", "خطأ", 
-//                          MessageBoxButton.OK, MessageBoxImage.Error);
-//        }
-//    }
-
-//    private void ClearProductInputs()
-//    {
-//        txtProductSearch.Text = "";
-//        txtQuantity.Text = "1";
-//        txtUnitPrice.Text = "";
-//        ClearSelectedProduct();
-//    }
-
-//    #endregion
-
-//    #region اختصارات لوحة المفاتيح
-
-//    protected override void OnKeyDown(KeyEventArgs e)
-//    {
-//        // F2 للتركيز على البحث
-//        if (e.Key == Key.F2)
-//        {
-//            txtProductSearch.Focus();
-//            txtProductSearch.SelectAll();
-//            e.Handled = true;
-//        }
-//        // F3 لإضافة المنتج
-//        else if (e.Key == Key.F3)
-//        {
-//            BtnAddProduct_Click(null, null);
-//            e.Handled = true;
-//        }
-//        // F5 لحفظ الفاتورة
-//        else if (e.Key == Key.F5)
-//        {
-//            BtnSave_Click(null, null);
-//            e.Handled = true;
-//        }
-
-//        base.OnKeyDown(e);
-//    }
-
-//    #endregion
-//}
