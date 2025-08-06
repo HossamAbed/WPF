@@ -1,6 +1,8 @@
-﻿using System;
+﻿using OfficeOpenXml;
+using System;
 using System.Collections.Generic;
 using System.Data;
+using System.IO;
 using System.Linq;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
@@ -399,5 +401,36 @@ namespace WarehouseSystem.Services
         }
 
         #endregion
+
+        public  List<PurchaseInvoiceDetail> ReadPurchaseInvoiceDetailsFromExcel(string filePath)
+        {
+            var details = new List<PurchaseInvoiceDetail>();
+
+            ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+            using (var package = new ExcelPackage(new FileInfo(filePath)))
+            {
+                var worksheet = package.Workbook.Worksheets[0];
+                int rowCount = worksheet.Dimension.Rows;
+
+                for (int row = 2; row <= rowCount; row++) // Assuming headers in row 1
+                {
+                    string barcode = worksheet.Cells[row, 1].Text?.Trim();
+                    if (string.IsNullOrEmpty(barcode)) continue;
+
+                    int quantity = int.Parse(worksheet.Cells[row, 2].Text);
+                    decimal unitPrice = decimal.Parse(worksheet.Cells[row, 3].Text);
+
+                    details.Add(new PurchaseInvoiceDetail
+                    {
+                        Barcode = barcode,
+                        Quantity = quantity,
+                        UnitPrice = unitPrice
+                    });
+                }
+            }
+
+            return details;
+        }
+
     }
 }

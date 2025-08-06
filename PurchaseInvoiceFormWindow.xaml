@@ -161,7 +161,8 @@
                     KeyDown="TxtBarcode_KeyDown"/>
 
                         <!-- بحث متقدم -->
-                       
+                        <Button Content="➕ إضافة من Excel" Click="BtnImportFromExcel_Click" Margin="76,0,-98,0" Grid.Column="5"/>
+
                     </Grid>
 
                     <!-- نتائج البحث -->

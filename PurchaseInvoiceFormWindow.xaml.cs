@@ -1,6 +1,9 @@
-﻿using System;
+﻿using Microsoft.Win32;
+using OfficeOpenXml;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -519,6 +522,71 @@ namespace WarehouseSystem.Windows
                                MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+
+        private void BtnImportFromExcel_Click(object sender, RoutedEventArgs e)
+        {
+            var openFileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Excel Files|*.xlsx;*.xls",
+                Title = "اختر ملف الإكسل"
+            };
+
+            if (openFileDialog.ShowDialog() == true)
+            {
+                try
+                {
+                    var productsFromExcel = _purchaseService.ReadPurchaseInvoiceDetailsFromExcel(openFileDialog.FileName);
+
+                    int addedCount = 0;
+                    foreach (var item in productsFromExcel)
+                    {
+                        // البحث عن المنتج من قاعدة البيانات باستخدام الباركود
+                        var dbHelper = new WarehouseSystem.Data.DatabaseHelper();
+
+                        var product = dbHelper.GetProductByBarcode(item.Barcode);
+                        if (product == null)
+                        {
+                            MessageBox.Show($"المنتج بالباركود {item.Barcode} غير موجود.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            continue;
+                        }
+
+                        // تنفيذ نفس منطق الإضافة الموجود في BtnAddProduct_Click
+                        var existingDetail = _invoiceDetails.FirstOrDefault(d => d.ProductId == product.ProductId);
+                        if (existingDetail != null)
+                        {
+                            existingDetail.Quantity += item.Quantity;
+                            existingDetail.TotalPrice = existingDetail.Quantity * existingDetail.UnitPrice;
+                        }
+                        else
+                        {
+                            var detail = new PurchaseInvoiceDetail
+                            {
+                                ProductId = product.ProductId,
+                                ProductName = product.ProductName,
+                                Barcode = product.Barcode,
+                                Quantity = item.Quantity,
+                                UnitPrice = item.UnitPrice
+                            };
+                            _invoiceDetails.Add(detail);
+                        }
+
+                        AddToQuickProducts(product);
+                        addedCount++;
+                    }
+
+                    dgDetails.ItemsSource = null;
+                    dgDetails.ItemsSource = _invoiceDetails;
+                    UpdateTotals();
+
+                    MessageBox.Show($"{addedCount} منتج تمت إضافته من الإكسل.", "تمت العملية", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("حدث خطأ أثناء استيراد الملف: " + ex.Message, "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
 
         private void BtnDeleteDetail_Click(object sender, RoutedEventArgs e)
         {
