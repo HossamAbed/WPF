@@ -1,6 +1,7 @@
 ﻿// SalesInvoicesView.xaml.cs
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,6 +9,7 @@ using System.Windows.Input;
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
 using WarehouseSystem.Windows;
+using WpfApp1.windows;
 
 namespace WarehouseSystem.Views
 {
@@ -16,11 +18,14 @@ namespace WarehouseSystem.Views
         private readonly SalesInvoiceService _salesService;
         private List<SalesInvoice> _allInvoices;
         private List<SalesInvoice> _filteredInvoices;
+        public ObservableCollection<SalesInvoiceDetail> _invoiceItems { get; set; }
+        // private Exportinvoice _exportinvoice;
 
         public SalesInvoicesView()
         {
             InitializeComponent();
             _salesService = new SalesInvoiceService();
+            //_exportinvoice = new Exportinvoice();
             InitializeView();
             LoadInvoices();
         }
@@ -137,8 +142,9 @@ namespace WarehouseSystem.Views
         {
             var selectedInvoice = GetSelectedInvoice(sender);
             if (selectedInvoice == null) return;
-
-            var editWindow = new SalesInvoiceFormWindow(selectedInvoice.InvoiceId);
+            try
+            {
+                var editWindow = new SalesInvoiceFormWindow(selectedInvoice.InvoiceId);
             editWindow.Owner = Window.GetWindow(this);
             editWindow.WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -146,6 +152,12 @@ namespace WarehouseSystem.Views
             {
                 LoadInvoices();
                 MessageBox.Show("تم تعديل الفاتورة بنجاح", "نجح", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في فتح نافذة تعديل الفاتورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -220,5 +232,95 @@ namespace WarehouseSystem.Views
         {
             LoadInvoices();
         }
+
+        private void BtnExportExcel_Click(object sender, RoutedEventArgs e)
+        {
+            var selectedInvoice = dgInvoices.SelectedItem as SalesInvoice;
+            if (selectedInvoice == null)
+            {
+                MessageBox.Show("اختر فاتورة أولاً");
+                return;
+            }
+
+            SalesInvoiceDTO selectedInvoiceDTO = new SalesInvoiceDTO
+            {
+                SalesInvoiceId = selectedInvoice.InvoiceId,
+                InvoiceNumber = selectedInvoice.InvoiceNumber,
+                InvoiceDate = selectedInvoice.InvoiceDate,
+                CustomerName = selectedInvoice.CustomerName,
+                TotalAmount = selectedInvoice.TotalAmount
+            };
+
+            var selectedInvoiceDetails = _salesService.GetSalesInvoiceDetails(selectedInvoice.InvoiceId);
+
+            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new SalesInvoiceItemDTO
+            {
+                ProductCode = d.Barcode,
+                ProductName = d.ProductName,
+                Quantity = d.Quantity,
+                UnitPrice = d.UnitPrice,
+
+            }).ToList();
+          
+
+            var saveDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Excel Files|*.xlsx",
+                FileName = $"Invoice_{selectedInvoice.InvoiceId}.xlsx"
+            };
+
+            if (saveDialog.ShowDialog() == true)
+            {
+                Exportinvoice.ExportSalesInvoiceToExcel(selectedInvoiceDTO, saveDialog.FileName);
+                MessageBox.Show("تم تصدير الفاتورة إلى Excel بنجاح");
+            }
+        }
+
+        private void BtnExportPdf_Click(object sender, RoutedEventArgs e)
+        {
+            var selectedInvoice = dgInvoices.SelectedItem as SalesInvoice;
+            if (selectedInvoice == null)
+            {
+                MessageBox.Show("اختر فاتورة أولاً");
+                return;
+            }
+
+            SalesInvoiceDTO selectedInvoiceDTO = new SalesInvoiceDTO
+            {
+                SalesInvoiceId = selectedInvoice.InvoiceId,
+                InvoiceNumber = selectedInvoice.InvoiceNumber,
+                InvoiceDate = selectedInvoice.InvoiceDate,
+                CustomerName = selectedInvoice.CustomerName,
+                TotalAmount = selectedInvoice.TotalAmount
+            };
+
+            var selectedInvoiceDetails = _salesService.GetSalesInvoiceDetails(selectedInvoice.InvoiceId);
+
+            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new SalesInvoiceItemDTO
+            {
+                ProductCode = d.Barcode,
+                ProductName = d.ProductName,
+                Quantity = d.Quantity,
+                UnitPrice = d.UnitPrice,
+
+            }).ToList();
+
+
+            var saveDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "PDF Files|*.pdf",
+                FileName = $"Invoice_{selectedInvoice.InvoiceId}.pdf"
+            };
+
+            if (saveDialog.ShowDialog() == true)
+            {
+                Exportinvoice.ExportSalesInvoiceToPdf(selectedInvoiceDTO, saveDialog.FileName);
+                MessageBox.Show("تم تصدير الفاتورة إلى PDF بنجاح");
+            }
+        }
+
     }
+
+
 }
+

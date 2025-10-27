@@ -6,7 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
-using WarehouseSystem.Windows; // Add this namespace if the class is defined in a different namespace
+using WarehouseSystem.Windows;
+using WpfApp1.windows; // Add this namespace if the class is defined in a different namespace
 
 namespace WarehouseSystem.Views
 {
@@ -315,5 +316,93 @@ namespace WarehouseSystem.Views
         }
 
         #endregion
+
+
+        private void BtnExportExcel_Click(object sender, RoutedEventArgs e)
+        {
+            var selectedInvoice = dgInvoices.SelectedItem as PurchaseInvoice;
+            if (selectedInvoice == null)
+            {
+                MessageBox.Show("اختر فاتورة أولاً");
+                return;
+            }
+
+            PurchasInvoiceDTO selectedInvoiceDTO = new PurchasInvoiceDTO
+            {
+                purchesInvoiceId = selectedInvoice.InvoiceId,
+                InvoiceNumber = selectedInvoice.InvoiceNumber,
+                InvoiceDate = selectedInvoice.InvoiceDate,
+                SupplierName = selectedInvoice.SupplierName,
+                TotalAmount = selectedInvoice.TotalAmount
+            };
+
+            var selectedInvoiceDetails = _purchaseService.GetPurchaseInvoiceDetails(selectedInvoice.InvoiceId);
+
+            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new PurchasInvoiceItemDTO
+            {
+                ProductCode = d.Barcode,
+                ProductName = d.ProductName,
+                Quantity = d.Quantity,
+                UnitPrice = d.UnitPrice,
+
+            }).ToList();
+
+
+            var saveDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Excel Files|*.xlsx",
+                FileName = $"Invoice_{selectedInvoice.InvoiceId}.xlsx"
+            };
+
+            if (saveDialog.ShowDialog() == true)
+            {
+                Exportinvoice.ExportPurchesInvoiceToExcel(selectedInvoiceDTO, saveDialog.FileName);
+                MessageBox.Show("تم تصدير الفاتورة إلى Excel بنجاح");
+            }
+        }
+
+        private void BtnExportPdf_Click(object sender, RoutedEventArgs e)
+        {
+            var selectedInvoice = dgInvoices.SelectedItem as PurchaseInvoice;
+            if (selectedInvoice == null)
+            {
+                MessageBox.Show("اختر فاتورة أولاً");
+                return;
+            }
+
+            SalesInvoiceDTO selectedInvoiceDTO = new SalesInvoiceDTO
+            {
+                SalesInvoiceId = selectedInvoice.InvoiceId,
+                InvoiceNumber = selectedInvoice.InvoiceNumber,
+                InvoiceDate = selectedInvoice.InvoiceDate,
+                CustomerName = selectedInvoice.SupplierName,
+                TotalAmount = selectedInvoice.TotalAmount
+            };
+
+            var selectedInvoiceDetails = _purchaseService.GetPurchaseInvoiceDetails(selectedInvoice.InvoiceId);
+
+            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new SalesInvoiceItemDTO
+            {
+                ProductCode = d.Barcode,
+                ProductName = d.ProductName,
+                Quantity = d.Quantity,
+                UnitPrice = d.UnitPrice,
+
+            }).ToList();
+
+
+            var saveDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "PDF Files|*.pdf",
+                FileName = $"Invoice_{selectedInvoice.InvoiceId}.pdf"
+            };
+
+            if (saveDialog.ShowDialog() == true)
+            {
+                Exportinvoice.ExportSalesInvoiceToPdf(selectedInvoiceDTO, saveDialog.FileName);
+                MessageBox.Show("تم تصدير الفاتورة إلى PDF بنجاح");
+            }
+        }
+
     }
 }

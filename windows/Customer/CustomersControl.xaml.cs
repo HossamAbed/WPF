@@ -1,4 +1,5 @@
 ﻿// CustomersControl.xaml.cs
+using DocumentFormat.OpenXml.Spreadsheet;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -6,19 +7,24 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using WarehouseSystem.Data;
+using WarehouseSystem.Models;
 using WarehouseSystem.Windows;
+
+using WpfApp1.Service;
 
 namespace WarehouseSystem.Controls
 {
     public partial class CustomersControl : UserControl
     {
         private DatabaseHelper dbHelper;
-        private List<CustomerViewModel> allCustomers;
+        private List<Customer> allCustomers;
+        private CustomerService customerService;
 
         public CustomersControl()
         {
             InitializeComponent();
             dbHelper = new DatabaseHelper();
+            customerService = new CustomerService();
             LoadCustomers();
         }
 
@@ -26,27 +32,9 @@ namespace WarehouseSystem.Controls
         {
             try
             {
-                string query = @"
-                    SELECT CustomerId, CustomerName, Phone, Address, CreatedDate
-                    FROM Customers
-                    ORDER BY CustomerName";
-
-                DataTable dt = dbHelper.ExecuteQuery(query);
-                allCustomers = new List<CustomerViewModel>();
-
-                foreach (DataRow row in dt.Rows)
-                {
-                    allCustomers.Add(new CustomerViewModel
-                    {
-                        CustomerId = Convert.ToInt32(row["CustomerId"]),
-                        CustomerName = row["CustomerName"].ToString(),
-                        Phone = row["Phone"].ToString(),
-                        Address = row["Address"].ToString(),
-                        CreatedDate = Convert.ToDateTime(row["CreatedDate"])
-                    });
-                }
-
+                allCustomers = customerService.GetAllCustomers();
                 dgCustomers.ItemsSource = allCustomers;
+
                 UpdateStatusBar();
             }
             catch (Exception ex)
@@ -113,7 +101,7 @@ namespace WarehouseSystem.Controls
         private void EditButton_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
-            var customer = btn?.Tag as CustomerViewModel;
+            var customer = btn?.Tag as Customer;
 
             if (customer != null)
             {
@@ -128,7 +116,7 @@ namespace WarehouseSystem.Controls
         private void DeleteButton_Click(object sender, RoutedEventArgs e)
         {
             var btn = sender as Button;
-            var customer = btn?.Tag as CustomerViewModel;
+            var customer = btn?.Tag as Customer;
 
             if (customer != null)
             {
@@ -140,11 +128,9 @@ namespace WarehouseSystem.Controls
                 {
                     try
                     {
-                        string deleteQuery = "DELETE FROM Customers WHERE CustomerId = @CustomerId";
-                        var parameters = new Dictionary<string, object> { { "@CustomerId", customer.CustomerId } };
 
-                        int rows = dbHelper.ExecuteNonQuery(deleteQuery, parameters);
-                        if (rows > 0)
+                        bool rows = customerService.DeleteCustomer(customer.CustomerId);
+                        if (rows)
                         {
                             MessageBox.Show("تم حذف العميل بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                             LoadCustomers();
@@ -163,12 +149,9 @@ namespace WarehouseSystem.Controls
         }
     }
 
-    public class CustomerViewModel
-    {
-        public int CustomerId { get; set; }
-        public string CustomerName { get; set; }
-        public string Phone { get; set; }
-        public string Address { get; set; }
-        public DateTime CreatedDate { get; set; }
+
+
+   
     }
-}
+
+

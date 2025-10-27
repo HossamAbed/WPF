@@ -10,12 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
     <PackageReference Include="EPPlus" Version="5.8.0" />
+    <PackageReference Include="iTextSharp" Version="5.5.13.4" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <Page Update="PurchaseInvoicesControl.xaml">
+    <Page Update="windows\Purchase\PurchaseInvoicesControl.xaml">
       <CopyToOutputDirectory></CopyToOutputDirectory>
     </Page>
   </ItemGroup>

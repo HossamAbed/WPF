@@ -41,21 +41,27 @@ namespace WarehouseSystem.Windows
         {
             string query = @"
                 SELECT 
-                    p.ProductId,
-                    p.Barcode,
-                    p.ProductName,
-                    p.ReferencePrice,
-                    p.CreatedDate,
-                    ISNULL(SUM(sm.Quantity), 0) as CurrentStock,
-                    CASE 
-                        WHEN SUM(sm.Quantity) > 0 
-                        THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                        ELSE 0 
-                    END as AverageCost
-                FROM Products p
-                LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId AND sm.RemainingQuantity > 0
-                WHERE p.ProductId = @ProductId
-                GROUP BY p.ProductId, p.Barcode, p.ProductName, p.ReferencePrice, p.CreatedDate";
+                        p.ProductId,
+                        p.ProductName,
+                        p.Barcode,
+                        p.ReferencePrice,
+                        p.CreatedDate,
+                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                        ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
+                        AS CurrentStock,
+                           CASE 
+                               WHEN SUM(sm.Quantity) > 0 
+                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                               ELSE 0 
+                           END as AverageCost
+                    FROM 
+                        Products p
+                    LEFT JOIN 
+                        StockMovements sm ON p.ProductId = sm.ProductId
+                    GROUP BY 
+                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
+                    ORDER BY 
+                        p.ProductName";
 
                     var parameters = new Dictionary<string, object>
                          {

@@ -1,0 +1,366 @@
+﻿<Window x:Class="WarehouseSystem.Windows.AddEditProductWindow"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WarehouseSystem.Windows"
+        Title="إضافة منتج جديد" 
+        Height="750" Width="600"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#F5F5F5">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <!--<local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>-->
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#2196F3" Padding="20">
+            <TextBlock x:Name="lblTitle" 
+                       Text="إضافة منتج جديد" 
+                       FontSize="20" 
+                       FontWeight="Bold" 
+                       Foreground="White"
+                       HorizontalAlignment="Center"/>
+        </Border>
+
+        <!-- Content -->
+        <ScrollViewer Grid.Row="1" 
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="20">
+            <StackPanel>
+
+                <!-- Barcode -->
+                <StackPanel Margin="0,0,0,15">
+                    <TextBlock Text="الباركود *" 
+                               FontWeight="SemiBold" 
+                               Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtBarcode" 
+                             Height="35" 
+                             Padding="10,5"
+                             FontSize="14"/>
+                    <TextBlock x:Name="lblBarcodeError" 
+                               Text="الباركود مطلوب" 
+                               Foreground="Red" 
+                               FontSize="11" 
+                               Visibility="Collapsed" 
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <!-- Product Name -->
+                <StackPanel Margin="0,0,0,15">
+                    <TextBlock Text="اسم المنتج *" 
+                               FontWeight="SemiBold" 
+                               Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtProductName" 
+                             Height="35" 
+                             Padding="10,5"
+                             FontSize="14"/>
+                    <TextBlock x:Name="lblProductNameError" 
+                               Text="اسم المنتج مطلوب" 
+                               Foreground="Red" 
+                               FontSize="11" 
+                               Visibility="Collapsed" 
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <!-- Reference Price -->
+                <StackPanel Margin="0,0,0,15">
+                    <TextBlock Text="السعر المرجعي *" 
+                               FontWeight="SemiBold" 
+                               Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtReferencePrice" 
+                             Height="35" 
+                             Padding="10,5"
+                             FontSize="14"/>
+                    <TextBlock x:Name="lblReferencePriceError" 
+                               Text="السعر المرجعي مطلوب" 
+                               Foreground="Red" 
+                               FontSize="11" 
+                               Visibility="Collapsed" 
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <!-- ✅ Product Image Section -->
+                <StackPanel Margin="0,0,0,15">
+                    <TextBlock Text="صورة المنتج (اختياري)" 
+                               FontWeight="SemiBold" 
+                               Margin="0,0,0,5"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Image Display -->
+                        <Border Grid.Column="0" 
+                                BorderBrush="#DDD" 
+                                BorderThickness="2" 
+                                CornerRadius="8"
+                                Height="150"
+                                Margin="0,0,10,0">
+                            <Grid>
+                                <!-- Product Image -->
+                                <Image x:Name="imgProduct"
+                                       Stretch="Uniform"
+                                       Margin="5"/>
+
+                                <!-- Default Icon -->
+                                <TextBlock x:Name="txtNoImageIcon"
+                                          Text="📦"
+                                          FontSize="60"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Foreground="#CCC"/>
+
+                                <!-- File Name -->
+                                <TextBlock x:Name="txtImageFileName"
+                                          Text="لا توجد صورة"
+                                          FontSize="10"
+                                          Foreground="#999"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Bottom"
+                                          Margin="5"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Control Buttons -->
+                        <StackPanel Grid.Column="1" 
+                                    VerticalAlignment="Center">
+
+                            <!-- Select Image Button -->
+                            <Button x:Name="btnSelectImage"
+                                    Content="📷 اختر صورة"
+                                    Background="#4CAF50"
+                                    Foreground="White"
+                                    Padding="15,10"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Margin="0,0,0,10"
+                                    Click="BtnSelectImage_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#4CAF50"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#45a049"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <!-- Remove Image Button -->
+                            <Button x:Name="btnRemoveImage"
+                                    Content="🗑️ حذف"
+                                    Background="#f44336"
+                                    Foreground="White"
+                                    Padding="15,10"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Margin="0,0,0,10"
+                                    Click="BtnRemoveImage_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#f44336"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#da190b"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <!-- View Image Button -->
+                            <Button x:Name="btnViewImage"
+                                    Content="🔍 عرض"
+                                    Background="#2196F3"
+                                    Foreground="White"
+                                    Padding="15,10"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="BtnViewImage_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#2196F3"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#0b7dda"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Edit Mode Info -->
+                <StackPanel x:Name="pnlEditInfo" 
+                            Visibility="Collapsed" 
+                            Margin="0,15,0,0">
+                    <Border Background="#E3F2FD" 
+                            Padding="15" 
+                            CornerRadius="5">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Grid.Column="0">
+                                <TextBlock Text="الكمية الحالية" 
+                                           FontSize="11" 
+                                           Foreground="#666"/>
+                                <TextBlock x:Name="lblCurrentStock" 
+                                           Text="0" 
+                                           FontSize="16" 
+                                           FontWeight="Bold" 
+                                           Foreground="#2196F3"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="1">
+                                <TextBlock Text="متوسط التكلفة" 
+                                           FontSize="11" 
+                                           Foreground="#666"/>
+                                <TextBlock x:Name="lblAverageCost" 
+                                           Text="0.00 ج.م" 
+                                           FontSize="16" 
+                                           FontWeight="Bold" 
+                                           Foreground="#4CAF50"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                                <TextBlock Text="تاريخ الإنشاء" 
+                                           FontSize="11" 
+                                           Foreground="#666"/>
+                                <TextBlock x:Name="lblCreatedDate" 
+                                           Text="-" 
+                                           FontSize="12" 
+                                           Foreground="#666"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <CheckBox x:Name="chkUpdateReferencePrice" 
+                              Content="تحديث السعر المرجعي تلقائياً" 
+                              Margin="0,10,0,0"/>
+                </StackPanel>
+
+                <!-- Created Date (Add Mode) -->
+                <StackPanel x:Name="pnlAddInfo" Margin="0,15,0,0">
+                    <TextBlock Text="تاريخ الإنشاء" 
+                               FontWeight="SemiBold" 
+                               Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtCreatedDate" 
+                             Height="35" 
+                             Padding="10,5"
+                             FontSize="14" 
+                             IsReadOnly="True" 
+                             Background="#F0F0F0"/>
+                </StackPanel>
+
+                <!-- Import from Excel Button -->
+                <Button x:Name="btnImportFromExcel"
+                        Content="📊 استيراد من Excel"
+                        Background="#FF9800"
+                        Foreground="White"
+                        Height="40"
+                        FontWeight="Bold"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Margin="0,15,0,0"
+                        Click="BtnImportFromExcel_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Background" Value="#FF9800"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#F57C00"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer Buttons -->
+        <Border Grid.Row="2" 
+                Background="White" 
+                BorderBrush="#DDD" 
+                BorderThickness="0,1,0,0" 
+                Padding="20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="btnSave" 
+                        Grid.Column="0"
+                        Content="💾 حفظ" 
+                        Background="#4CAF50" 
+                        Foreground="White" 
+                        Height="40" 
+                        FontSize="14" 
+                        FontWeight="Bold" 
+                        BorderThickness="0" 
+                        Margin="0,0,5,0" 
+                        Cursor="Hand"
+                        Click="BtnSave_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Background" Value="#4CAF50"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#45a049"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button x:Name="btnCancel" 
+                        Grid.Column="1"
+                        Content="✖ إلغاء" 
+                        Background="#f44336" 
+                        Foreground="White" 
+                        Height="40" 
+                        FontSize="14" 
+                        FontWeight="Bold" 
+                        BorderThickness="0" 
+                        Margin="5,0,0,0" 
+                        Cursor="Hand"
+                        Click="BtnCancel_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Background" Value="#f44336"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#da190b"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Windows;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
 
@@ -431,6 +432,77 @@ namespace WarehouseSystem.Services
 
             return details;
         }
+
+
+        public List<ProductViewModelInPurchase> LoadProducts()
+        {
+            var allProducts = new List<ProductViewModelInPurchase>();
+            try
+            {
+                string query = @"
+                   SELECT 
+                        p.ProductId,
+                        p.ProductName,
+                        p.Barcode,
+                        p.ReferencePrice,
+                        p.CreatedDate,
+                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                        ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
+                        AS CurrentStock,
+                           CASE 
+                               WHEN SUM(sm.Quantity) > 0 
+                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                               ELSE 0 
+                           END as AverageCost
+                    FROM 
+                        Products p
+                    LEFT JOIN 
+                        StockMovements sm ON p.ProductId = sm.ProductId
+                    GROUP BY 
+                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
+                    ORDER BY 
+                        p.ProductName";
+
+                DataTable dt = _dbHelper.ExecuteQuery(query);
+
+             
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    allProducts.Add(new ProductViewModelInPurchase
+                    {
+                        ProductId = Convert.ToInt32(row["ProductId"]),
+                        Barcode = row["Barcode"].ToString(),
+                        ProductName = row["ProductName"].ToString(),
+                        ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
+                        CurrentStock = Convert.ToInt32(row["CurrentStock"]),
+                        AverageCost = Convert.ToDecimal(row["AverageCost"]),
+                        CreatedDate = Convert.ToDateTime(row["CreatedDate"])
+                    });
+                }
+
+
+                return allProducts;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في تحميل المنتجات:\n{ex.Message}", "خطأ",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return allProducts;
+            }
+        }
+
+        public class ProductViewModelInPurchase
+        {
+            public int ProductId { get; set; }
+            public string Barcode { get; set; }
+            public string ProductName { get; set; }
+            public decimal ReferencePrice { get; set; }
+            public int CurrentStock { get; set; }
+            public decimal AverageCost { get; set; }
+            public DateTime CreatedDate { get; set; }
+        }
+
 
     }
 }

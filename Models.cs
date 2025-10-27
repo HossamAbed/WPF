@@ -1,5 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
+using System.IO;
+using System.Windows.Media.Imaging;
 
 namespace WarehouseSystem.Models
 {
@@ -13,6 +15,13 @@ namespace WarehouseSystem.Models
         private int _minimumStock;
         private int _currentStock;
         private DateTime _createdDate;
+        private decimal _stockValue;
+        private string _stockStatus;
+
+        // ✅ خصائص الصورة الجديدة
+        private byte[] _productImage;
+        private string _imageFileName;
+        private BitmapImage _imageSource;
 
         public int ProductId
         {
@@ -56,8 +65,82 @@ namespace WarehouseSystem.Models
             set { _createdDate = value; OnPropertyChanged(nameof(CreatedDate)); }
         }
 
-        // خاصية لتحديد إذا كان المنتج أقل من الحد الأدنى
+        public decimal StockValue
+        {
+            get => _stockValue;
+            set { _stockValue = value; OnPropertyChanged(nameof(StockValue)); }
+        }
+
+        public string StockStatus
+        {
+            get => _stockStatus;
+            set { _stockStatus = value; OnPropertyChanged(nameof(StockStatus)); }
+        }
+
+        // ✅ خصائص الصورة
+        public byte[] ProductImage
+        {
+            get => _productImage;
+            set
+            {
+                _productImage = value;
+                OnPropertyChanged(nameof(ProductImage));
+                OnPropertyChanged(nameof(HasImage));
+                LoadImageSource();
+            }
+        }
+
+        public string ImageFileName
+        {
+            get => _imageFileName;
+            set
+            {
+                _imageFileName = value;
+                OnPropertyChanged(nameof(ImageFileName));
+            }
+        }
+
+        public BitmapImage ImageSource
+        {
+            get => _imageSource;
+            set
+            {
+                _imageSource = value;
+                OnPropertyChanged(nameof(ImageSource));
+            }
+        }
+
+        public bool HasImage => _productImage != null && _productImage.Length > 0;
+
         public bool IsLowStock => CurrentStock <= MinimumStock;
+
+        // ✅ تحويل byte[] إلى BitmapImage
+        private void LoadImageSource()
+        {
+            if (_productImage == null || _productImage.Length == 0)
+            {
+                ImageSource = null;
+                return;
+            }
+
+            try
+            {
+                using (var ms = new MemoryStream(_productImage))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = ms;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    ImageSource = bitmap;
+                }
+            }
+            catch
+            {
+                ImageSource = null;
+            }
+        }
 
         public event PropertyChangedEventHandler PropertyChanged;
         protected virtual void OnPropertyChanged(string propertyName)

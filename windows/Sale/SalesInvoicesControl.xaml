@@ -71,15 +71,32 @@
             Style="{StaticResource ActionButtonStyle}"
             Click="BtnDeleteInvoice_Click"/>
 
-             <Button Name="btnRefresh" 
+                <Button Name="btnRefresh" 
             Content="تحديث" 
             Background="#607D8B" 
             Foreground="White"
             Style="{StaticResource ActionButtonStyle}"
             Click="BtnRefresh_Click"/>
+
+                <!-- زر تصدير Excel -->
+                <Button Name="btnExportExcel"
+            Content="تصدير Excel"
+            Background="#3F51B5"
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnExportExcel_Click"/>
+
+                <!-- زر تصدير PDF -->
+                <Button Name="btnExportPdf"
+            Content="تصدير PDF"
+            Background="#9C27B0"
+            Foreground="White"
+            Style="{StaticResource ActionButtonStyle}"
+            Click="BtnExportPdf_Click"/>
             </StackPanel>
 
-       
+
+
             <!-- شريط البحث والفلترة -->
             <Grid Grid.Row="1" Margin="10,0,10,10">
                 <Grid.ColumnDefinitions>

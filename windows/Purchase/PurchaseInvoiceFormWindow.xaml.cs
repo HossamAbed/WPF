@@ -3,13 +3,16 @@ using OfficeOpenXml;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Data;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
+using static WarehouseSystem.Services.PurchaseInvoiceService;
 
 namespace WarehouseSystem.Windows
 {
@@ -24,9 +27,9 @@ namespace WarehouseSystem.Windows
         private bool _isEditMode;
 
         // === الخصائص الجديدة المُحسَّنة ===
-        private List<Product> _allProducts;
-        private List<Product> _filteredProducts;
-        private Product _selectedProduct;
+        private List<ProductViewModelInPurchase> _allProducts;
+        private List<ProductViewModelInPurchase> _filteredProducts;
+        private ProductViewModelInPurchase _selectedProduct;
         private System.Timers.Timer _searchTimer;
 
         public PurchaseInvoiceFormWindow(int? invoiceId = null)
@@ -97,7 +100,7 @@ namespace WarehouseSystem.Windows
                 {
                     _suppliers = LoadSuppliersTemporary();
                     _products = LoadProductsTemporary();
-                    _allProducts = _products;
+                    _allProducts = _purchaseService.LoadProducts();
                 });
 
                 // ربط البيانات
@@ -198,7 +201,7 @@ namespace WarehouseSystem.Windows
             _filteredProducts = _allProducts?.Where(p =>
                 (p.ProductName != null && p.ProductName.ToLower().Contains(searchText)) ||
                 (p.Barcode != null && p.Barcode.ToLower().Contains(searchText))
-            ).Take(15).ToList() ?? new List<Product>(); // أول 15 نتيجة للسرعة
+            ).Take(15).ToList() ; // أول 15 نتيجة للسرعة
 
             if (lstSearchResults != null)
             {
@@ -286,7 +289,7 @@ namespace WarehouseSystem.Windows
         // معالجة الضغط على المفاتيح في قائمة النتائج - Event Handler المفقود
         private void LstSearchResults_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && lstSearchResults?.SelectedItem is Product product)
+            if (e.Key == Key.Enter && lstSearchResults?.SelectedItem is ProductViewModelInPurchase product)
             {
                 SelectProduct(product);
                 e.Handled = true;
@@ -302,7 +305,7 @@ namespace WarehouseSystem.Windows
         }
 
         // اختيار منتج - محسن
-        private void SelectProduct(Product product)
+        private void SelectProduct(ProductViewModelInPurchase product)
         {
             if (product == null) return;
 
@@ -328,7 +331,7 @@ namespace WarehouseSystem.Windows
         }
 
         // عرض تفاصيل المنتج المختار - محسن
-        private void ShowSelectedProductDetails(Product product)
+        private void ShowSelectedProductDetails(ProductViewModelInPurchase product)
         {
             if (product == null) return;
 
@@ -451,7 +454,7 @@ namespace WarehouseSystem.Windows
         private void BtnAddProduct_Click(object sender, RoutedEventArgs e)
         {
             // استخدام المنتج المختار من النظام الجديد
-            Product selectedProduct = _selectedProduct;
+            ProductViewModelInPurchase selectedProduct = _selectedProduct;
 
             if (selectedProduct == null)
             {
@@ -542,6 +545,7 @@ namespace WarehouseSystem.Windows
                     {
                         // البحث عن المنتج من قاعدة البيانات باستخدام الباركود
                         var dbHelper = new WarehouseSystem.Data.DatabaseHelper();
+                        
 
                         var product = dbHelper.GetProductByBarcode(item.Barcode);
                         if (product == null)
@@ -549,6 +553,13 @@ namespace WarehouseSystem.Windows
                             MessageBox.Show($"المنتج بالباركود {item.Barcode} غير موجود.", "تحذير", MessageBoxButton.OK, MessageBoxImage.Warning);
                             continue;
                         }
+                        ProductViewModelInPurchase pr = new ProductViewModelInPurchase
+                        {
+                            ProductId = product.ProductId,
+                            ProductName = product.ProductName,
+                            Barcode = product.Barcode,
+                            ReferencePrice = product.ReferencePrice
+                        };
 
                         // تنفيذ نفس منطق الإضافة الموجود في BtnAddProduct_Click
                         var existingDetail = _invoiceDetails.FirstOrDefault(d => d.ProductId == product.ProductId);
@@ -570,7 +581,7 @@ namespace WarehouseSystem.Windows
                             _invoiceDetails.Add(detail);
                         }
 
-                        AddToQuickProducts(product);
+                        AddToQuickProducts(pr);
                         addedCount++;
                     }
 
@@ -646,14 +657,14 @@ namespace WarehouseSystem.Windows
         // النقر على منتج سريع
         private void QuickProductBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.Tag is Product product)
+            if (sender is Button btn && btn.Tag is ProductViewModelInPurchase product)
             {
                 SelectProduct(product);
             }
         }
 
         // إضافة منتج للمنتجات السريعة - محسن
-        private void AddToQuickProducts(Product product)
+        private void AddToQuickProducts(ProductViewModelInPurchase product)
         {
             if (pnlQuickProducts == null || product == null) return;
 
@@ -983,6 +994,8 @@ namespace WarehouseSystem.Windows
         {
             try
             {
+                
+
                 var dbHelper = new WarehouseSystem.Data.DatabaseHelper();
                 var dt = dbHelper.ExecuteQuery(@"
                     SELECT ProductId, Barcode, ProductName, ReferencePrice, 
@@ -1026,5 +1039,6 @@ namespace WarehouseSystem.Windows
         }
 
         #endregion
+
     }
 }
