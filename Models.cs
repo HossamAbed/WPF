@@ -549,6 +549,16 @@ namespace WarehouseSystem.Models
         private int _quantity;
         private decimal _unitPrice;
         private decimal _totalPrice;
+        private byte[] _productImage;
+        public byte[] ProductImage
+        {
+            get => _productImage;
+            set
+            {
+                _productImage = value;
+                OnPropertyChanged(nameof(ProductImage));
+            }
+        }
 
         public int DetailId
         {

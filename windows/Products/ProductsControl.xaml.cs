@@ -10,9 +10,13 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
 using WarehouseSystem.Windows;
+using WpfApp1.windows.Products;
+using Image = System.Windows.Controls.Image;
 
 namespace WarehouseSystem.Controls
 {
@@ -27,35 +31,36 @@ namespace WarehouseSystem.Controls
             dbHelper = new DatabaseHelper();
             LoadProducts();
         }
-
         public List<ProductViewModel> LoadProducts()
         {
             try
             {
                 string query = @"
-                   SELECT 
-                        p.ProductId,
-                        p.ProductName,
-                        p.Barcode,
-                        p.ReferencePrice,
-                        p.CreatedDate,
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
-                        AS CurrentStock,
-                           CASE 
-                               WHEN SUM(sm.Quantity) > 0 
-                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                               ELSE 0 
-                           END as AverageCost
-                    FROM 
-                        Products p
-                    LEFT JOIN 
-                        StockMovements sm ON p.ProductId = sm.ProductId
-                    GROUP BY 
-                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
-                    ORDER BY 
-                        p.ProductName;
-                    ";
+           SELECT 
+                p.ProductId,
+                p.ProductName,
+                p.Barcode,
+                p.ReferencePrice,
+                p.ProductImage,        
+                p.ImageFileName,       
+                p.CreatedDate,
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
+                AS CurrentStock,
+                CASE 
+                    WHEN SUM(sm.Quantity) > 0 
+                    THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                    ELSE 0 
+                END as AverageCost
+            FROM 
+                Products p
+            LEFT JOIN 
+                StockMovements sm ON p.ProductId = sm.ProductId
+            GROUP BY 
+                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, 
+                p.ProductImage, p.ImageFileName, p.CreatedDate
+            ORDER BY 
+                p.ProductName";
 
                 DataTable dt = dbHelper.ExecuteQuery(query);
 
@@ -63,7 +68,7 @@ namespace WarehouseSystem.Controls
 
                 foreach (DataRow row in dt.Rows)
                 {
-                    allProducts.Add(new ProductViewModel
+                    var product = new ProductViewModel
                     {
                         ProductId = Convert.ToInt32(row["ProductId"]),
                         Barcode = row["Barcode"].ToString(),
@@ -72,9 +77,16 @@ namespace WarehouseSystem.Controls
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
                         AverageCost = Convert.ToDecimal(row["AverageCost"]),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"])
-                    });
+                    };
+
+                    // ✅ تحميل الصورة
+                    if (row["ProductImage"] != DBNull.Value)
+                    {
+                        product.ProductImage = (byte[])row["ProductImage"];
+                    }
+
+                    allProducts.Add(product);
                 }
-               
 
                 dgProducts.ItemsSource = allProducts;
                 UpdateStatusBar();
@@ -84,10 +96,22 @@ namespace WarehouseSystem.Controls
             {
                 MessageBox.Show($"خطأ في تحميل المنتجات:\n{ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
-                return allProducts=null;
+                return allProducts = null;
             }
         }
 
+        // ✅ عند النقر على الصورة
+        private void ProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            var image = sender as Image;
+            var product = image?.DataContext as ProductViewModel;
+
+            if (product != null && product.HasImage)
+            {
+                var viewer = new ImageViewerWindow(product.ProductImage, product.ProductName);
+                viewer.ShowDialog();
+            }
+        }
         private void UpdateStatusBar()
         {
             if (allProducts != null)
@@ -344,7 +368,7 @@ namespace WarehouseSystem.Controls
         {
             var availableStockProducts = allProducts
                 .Where(p => p.CurrentStock > 0)
-                .OrderByDescending(p => p.CurrentStock)                  
+                .OrderByDescending(p => p.CurrentStock)
                 .ToList();
 
             ExportProductsToPdf(availableStockProducts, "تقرير المنتجات المتوفرة في المخزن");
@@ -479,7 +503,7 @@ namespace WarehouseSystem.Controls
                     BackgroundColor = new BaseColor(250, 250, 250),
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                PdfPCell footerCellamount = new PdfPCell(new Phrase(FixArabicText($"إجمالي المبلغ: {products.Sum(p=>p.CurrentStock * p.ReferencePrice)} منتج"), new Font(arabicFont, 12, Font.BOLD, BaseColor.DARK_GRAY)))
+                PdfPCell footerCellamount = new PdfPCell(new Phrase(FixArabicText($"إجمالي المبلغ: {products.Sum(p => p.CurrentStock * p.ReferencePrice)} منتج"), new Font(arabicFont, 12, Font.BOLD, BaseColor.DARK_GRAY)))
                 {
                     Border = Rectangle.TOP_BORDER,
                     BorderColor = BaseColor.GRAY,
@@ -570,7 +594,7 @@ namespace WarehouseSystem.Controls
             table.AddCell(cell);
         }
 
-    
+
 
         private string FixArabicText(string text)
         {
@@ -579,14 +603,14 @@ namespace WarehouseSystem.Controls
 
             text = text.Trim();
 
-       
+
 
             return text;
         }
-          private void BtnExportMenu_Click(object sender, RoutedEventArgs e)
-    {
-        exportPopup.IsOpen = !exportPopup.IsOpen;
-    }
+        private void BtnExportMenu_Click(object sender, RoutedEventArgs e)
+        {
+            exportPopup.IsOpen = !exportPopup.IsOpen;
+        }
         public void RefreshData_click(object sender, RoutedEventArgs e)
         {
             LoadProducts();
@@ -598,7 +622,7 @@ namespace WarehouseSystem.Controls
             LoadProducts();
         }
 
-    
+
     }
 
     public class ProductService
@@ -906,7 +930,7 @@ namespace WarehouseSystem.Controls
             return products;
         }
 
-    
+
     }
 
 
@@ -920,5 +944,55 @@ namespace WarehouseSystem.Controls
         public int CurrentStock { get; set; }
         public decimal AverageCost { get; set; }
         public DateTime CreatedDate { get; set; }
+
+        // ✅ إضافة خصائص الصورة
+        private byte[] _productImage;
+        private BitmapImage _imageSource;
+
+        public byte[] ProductImage
+        {
+            get => _productImage;
+            set
+            {
+                _productImage = value;
+                LoadImageSource();
+            }
+        }
+
+        public BitmapImage ImageSource
+        {
+            get => _imageSource;
+            set => _imageSource = value;
+        }
+
+        public bool HasImage => _productImage != null && _productImage.Length > 0;
+
+        private void LoadImageSource()
+        {
+            if (_productImage == null || _productImage.Length == 0)
+            {
+                _imageSource = null;
+                return;
+            }
+
+            try
+            {
+                using (var ms = new System.IO.MemoryStream(_productImage))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = ms;
+                    bitmap.DecodePixelWidth = 60; // ✅ تحسين الأداء
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    _imageSource = bitmap;
+                }
+            }
+            catch
+            {
+                _imageSource = null;
+            }
+        }
     }
 }

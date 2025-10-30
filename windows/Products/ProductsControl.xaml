@@ -340,9 +340,52 @@
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False">
+                    <DataGrid.Resources>
+                        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+                        <!--<local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>-->
+                    </DataGrid.Resources>
+                    <DataGrid.Columns>
 
-            <DataGrid.Columns>
-                <!-- رقم المنتج -->
+                        <DataGridTemplateColumn Header="الصورة" Width="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Width="60" Height="60" 
+                            CornerRadius="5"
+                            BorderBrush="#DDD" 
+                            BorderThickness="1"
+                            Margin="5">
+                                        <Grid>
+                                            <!-- الصورة -->
+                                            <Image Source="{Binding ImageSource}"
+                                   Stretch="Uniform"
+                                   Visibility="{Binding HasImage, 
+                                              Converter={StaticResource BoolToVisibilityConverter}}"
+                                   Cursor="Hand"
+                                   MouseLeftButtonDown="ProductImage_Click">
+                                                <Image.ToolTip>
+                                                    <ToolTip>
+                                                        <Image Source="{Binding ImageSource}" 
+                                               Width="200" Height="200"
+                                               Stretch="Uniform"/>
+                                                    </ToolTip>
+                                                </Image.ToolTip>
+                                            </Image>
+
+                                            <!-- أيقونة افتراضية -->
+                                            <TextBlock Text="📦"
+                                      FontSize="30"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Foreground="#CCC"></TextBlock>
+                                      <!--Visibility="{Binding HasImage, 
+                                                 Converter={StaticResource InverseBoolToVisibilityConverter}}"/>-->
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <!-- رقم المنتج -->
+                        
                 <DataGridTextColumn Header="رقم المنتج" 
                                     Binding="{Binding ProductId}" 
                                     Width="80" 

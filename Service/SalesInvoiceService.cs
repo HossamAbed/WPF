@@ -7,6 +7,7 @@ using System.Data;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
 
@@ -525,22 +526,23 @@ namespace WarehouseSystem.Services
             try
             {
                 string query = @"
-                   SELECT 
-                        p.ProductId,
-                        p.ProductName,
-                        p.Barcode,
-                        p.ReferencePrice,
-                        p.MinimumStock,
-                        p.CreatedDate,
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.RemainingQuantity ELSE 0 END), 0) AS CurrentStock
-                    FROM 
-                        Products p
-                    LEFT JOIN 
-                        StockMovements sm ON p.ProductId = sm.ProductId AND sm.RemainingQuantity > 0
-                    GROUP BY 
-                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.MinimumStock, p.CreatedDate
-                    ORDER BY 
-                        p.ProductName";
+           SELECT 
+                p.ProductId,
+                p.ProductName,
+                p.Barcode,
+                p.ReferencePrice,
+                p.MinimumStock,
+                p.CreatedDate,
+                p.ProductImage, -- ✅ إضافة الصورة
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.RemainingQuantity ELSE 0 END), 0) AS CurrentStock
+            FROM 
+                Products p
+            LEFT JOIN 
+                StockMovements sm ON p.ProductId = sm.ProductId AND sm.RemainingQuantity > 0
+            GROUP BY 
+                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.MinimumStock, p.CreatedDate, p.ProductImage
+            ORDER BY 
+                p.ProductName";
 
                 DataTable dt = _dbHelper.ExecuteQuery(query);
 
@@ -554,7 +556,8 @@ namespace WarehouseSystem.Services
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
                         MinimumStock = Convert.ToInt32(row["MinimumStock"]),
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
-                        CreatedDate = Convert.ToDateTime(row["CreatedDate"])
+                        CreatedDate = Convert.ToDateTime(row["CreatedDate"]),
+                        ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
                     });
                 }
 
@@ -682,6 +685,56 @@ namespace WarehouseSystem.Services
             public int MinimumStock { get; set; }
             public int CurrentStock { get; set; }
             public DateTime CreatedDate { get; set; }
+
+            // ✅ إضافة الصورة
+            private byte[] _productImage;
+            private BitmapImage _imageSource;
+
+            public byte[] ProductImage
+            {
+                get => _productImage;
+                set
+                {
+                    _productImage = value;
+                    LoadImageSource();
+                }
+            }
+
+            public BitmapImage ImageSource
+            {
+                get => _imageSource;
+                private set => _imageSource = value;
+            }
+
+            public bool HasImage => _productImage != null && _productImage.Length > 0;
+
+            private void LoadImageSource()
+            {
+                if (_productImage == null || _productImage.Length == 0)
+                {
+                    _imageSource = null;
+                    return;
+                }
+
+                try
+                {
+                    using (var ms = new System.IO.MemoryStream(_productImage))
+                    {
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = ms;
+                        bitmap.DecodePixelWidth = 50; // حجم صغير للأداء
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        _imageSource = bitmap;
+                    }
+                }
+                catch
+                {
+                    _imageSource = null;
+                }
+            }
 
             public bool IsLowStock => CurrentStock <= MinimumStock;
             public bool IsOutOfStock => CurrentStock <= 0;

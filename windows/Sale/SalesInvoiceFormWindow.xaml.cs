@@ -9,6 +9,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using WarehouseSystem.Controls;
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
@@ -23,6 +24,7 @@ namespace WarehouseSystem.Windows
         private readonly ProductService _productService;
         private readonly CustomerService _customerService;
         private readonly SalesInvoiceService _salesInvoiceService;
+        private byte[] _selectedProductImage; // لتخزين الصورة المختارة مؤقتاً
 
         public ObservableCollection<SalesInvoiceDetail> _invoiceItems { get; set; }
         private List<Customer> _customers;
@@ -139,7 +141,7 @@ namespace WarehouseSystem.Windows
                 txtInvoiceNumber.Text = invoice.InvoiceNumber;
                 cmbCustomers.SelectedValue = invoice.CustomerId;
                 dpInvoiceDate.SelectedDate = invoice.InvoiceDate;
-                txtNotes.Text = invoice.Notes;
+                //txtNotes.Text = invoice.Notes;
 
                 // تحميل تفاصيل الفاتورة
                 var details = _salesInvoiceService.GetSalesInvoiceDetails(_invoiceId.Value);
@@ -357,6 +359,39 @@ namespace WarehouseSystem.Windows
                     lblSelectedProductStock.Foreground = System.Windows.Media.Brushes.Green;
             }
 
+            // 🖼️ عرض صورة المنتج
+            if (imgSelectedProduct != null)
+            {
+                if (product.ProductImage != null && product.ProductImage.Length > 0)
+                {
+                    try
+                    {
+                        using (var ms = new MemoryStream(product.ProductImage))
+                        {
+                            var bitmap = new BitmapImage();
+                            bitmap.BeginInit();
+                            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                            bitmap.StreamSource = ms;
+                            bitmap.EndInit();
+                            bitmap.Freeze(); // مهم للـ Performance
+
+                            imgSelectedProduct.Source = bitmap;
+                        }
+                        _selectedProductImage = product.ProductImage; // حفظ الصورة
+                    }
+                    catch
+                    {
+                        imgSelectedProduct.Source = GetNoImageBitmap();
+                        _selectedProductImage = null;
+                    }
+                }
+                else
+                {
+                    imgSelectedProduct.Source = GetNoImageBitmap();
+                    _selectedProductImage = null;
+                }
+            }
+
             // تعيين السعر الافتراضي
             if (txtPrice != null)
                 txtPrice.Text = product.ReferencePrice.ToString("F2");
@@ -370,6 +405,99 @@ namespace WarehouseSystem.Windows
                 gridSelectedProduct.Visibility = Visibility.Visible;
         }
 
+        private BitmapImage GetNoImageBitmap()
+        {
+            try
+            {
+                var uri = new Uri("pack://application:,,,/Resources/no-image.png");
+                return new BitmapImage(uri);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // تعديل دالة AddCurrentItem لحفظ الصورة مع العنصر
+        private void AddCurrentItem()
+        {
+            try
+            {
+                if (_selectedProduct == null)
+                {
+                    MessageBox.Show("يرجى اختيار منتج أولاً", "تنبيه",
+                                   MessageBoxButton.OK, MessageBoxImage.Warning);
+                    txtProductSearch.Focus();
+                    return;
+                }
+
+                if (!ValidateProductInput()) return;
+
+                int quantity = int.Parse(txtQuantity.Text);
+                decimal price = decimal.Parse(txtPrice.Text);
+
+                // التحقق من توفر الكمية في المخزون
+                if (_selectedProduct.CurrentStock < quantity)
+                {
+                    MessageBox.Show($"الكمية المطلوبة غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, المطلوب: {quantity}",
+                                  "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    txtQuantity.Focus();
+                    txtQuantity.SelectAll();
+                    return;
+                }
+
+                // التحقق من وجود المنتج مسبقاً
+                var existingItem = _invoiceItems.FirstOrDefault(item => item.ProductId == _selectedProduct.ProductId);
+
+                if (existingItem != null)
+                {
+                    var result = MessageBox.Show("هذا المنتج موجود بالفعل في الفاتورة. هل تريد زيادة الكمية؟",
+                                               "منتج موجود", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        decimal totalNeeded = existingItem.Quantity + quantity;
+                        if (_selectedProduct.CurrentStock < totalNeeded)
+                        {
+                            MessageBox.Show($"الكمية الإجمالية غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, الإجمالي المطلوب: {totalNeeded}",
+                                          "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+
+                        existingItem.Quantity = (int)totalNeeded;
+                        existingItem.UnitPrice = price;
+                    }
+                }
+                else
+                {
+                    // إضافة عنصر جديد مع الصورة 🖼️
+                    var newItem = new SalesInvoiceDetail
+                    {
+                        ProductId = _selectedProduct.ProductId,
+                        ProductName = _selectedProduct.ProductName,
+                        Barcode = _selectedProduct.Barcode,
+                        Quantity = quantity,
+                        UnitPrice = price,
+                        ProductImage = _selectedProductImage // ✅ حفظ الصورة
+                    };
+
+                    _invoiceItems.Add(newItem);
+                }
+
+                // مسح البيانات المدخلة
+                ClearSelection();
+
+                // التركيز على البحث
+                if (txtProductSearch != null)
+                    txtProductSearch.Focus();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في إضافة العنصر: {ex.Message}", "خطأ",
+                              MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         // إلغاء الاختيار
         private void BtnClearSelection_Click(object sender, RoutedEventArgs e)
         {
@@ -379,6 +507,7 @@ namespace WarehouseSystem.Windows
         private void ClearSelection()
         {
             _selectedProduct = null;
+            _selectedProductImage = null; // ✅ مسح الصورة
 
             if (gridSelectedProduct != null)
                 gridSelectedProduct.Visibility = Visibility.Collapsed;
@@ -397,6 +526,10 @@ namespace WarehouseSystem.Windows
 
             if (borderSearchResults != null)
                 borderSearchResults.Visibility = Visibility.Collapsed;
+
+            // مسح الصورة المعروضة
+            if (imgSelectedProduct != null)
+                imgSelectedProduct.Source = null;
 
             if (txtProductSearch != null)
                 txtProductSearch.Focus();
@@ -466,87 +599,87 @@ namespace WarehouseSystem.Windows
             AddCurrentItem();
         }
 
-        private void AddCurrentItem()
-        {
-            try
-            {
-                if (_selectedProduct == null)
-                {
-                    MessageBox.Show("يرجى اختيار منتج أولاً", "تنبيه",
-                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtProductSearch.Focus();
-                    return;
-                }
+        //private void AddCurrentItem()
+        //{
+        //    try
+        //    {
+        //        if (_selectedProduct == null)
+        //        {
+        //            MessageBox.Show("يرجى اختيار منتج أولاً", "تنبيه",
+        //                          MessageBoxButton.OK, MessageBoxImage.Warning);
+        //            txtProductSearch.Focus();
+        //            return;
+        //        }
 
-                if (!ValidateProductInput()) return;
+        //        if (!ValidateProductInput()) return;
 
-                int quantity = int.Parse(txtQuantity.Text);
-                decimal price = decimal.Parse(txtPrice.Text);
+        //        int quantity = int.Parse(txtQuantity.Text);
+        //        decimal price = decimal.Parse(txtPrice.Text);
 
-                // التحقق من توفر الكمية في المخزون
-                if (_selectedProduct.CurrentStock < quantity)
-                {
-                    MessageBox.Show($"الكمية المطلوبة غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, المطلوب: {quantity}",
-                                  "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtQuantity.Focus();
-                    txtQuantity.SelectAll();
-                    return;
-                }
+        //        // التحقق من توفر الكمية في المخزون
+        //        if (_selectedProduct.CurrentStock < quantity)
+        //        {
+        //            MessageBox.Show($"الكمية المطلوبة غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, المطلوب: {quantity}",
+        //                          "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
+        //            txtQuantity.Focus();
+        //            txtQuantity.SelectAll();
+        //            return;
+        //        }
 
-                // التحقق من وجود المنتج مسبقاً في الفاتورة
-                var existingItem = _invoiceItems.FirstOrDefault(item => item.ProductId == _selectedProduct.ProductId);
+        //        // التحقق من وجود المنتج مسبقاً في الفاتورة
+        //        var existingItem = _invoiceItems.FirstOrDefault(item => item.ProductId == _selectedProduct.ProductId);
 
-                if (existingItem != null)
-                {
-                    var result = MessageBox.Show("هذا المنتج موجود بالفعل في الفاتورة. هل تريد زيادة الكمية؟",
-                                               "منتج موجود", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        //        if (existingItem != null)
+        //        {
+        //            var result = MessageBox.Show("هذا المنتج موجود بالفعل في الفاتورة. هل تريد زيادة الكمية؟",
+        //                                       "منتج موجود", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
-                    if (result == MessageBoxResult.Yes)
-                    {
-                        // التحقق من إجمالي الكمية المطلوبة
-                        decimal totalNeeded = existingItem.Quantity + quantity;
-                        if (_selectedProduct.CurrentStock < totalNeeded)
-                        {
-                            MessageBox.Show($"الكمية الإجمالية غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, الإجمالي المطلوب: {totalNeeded}",
-                                          "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
-                            return;
-                        }
+        //            if (result == MessageBoxResult.Yes)
+        //            {
+        //                // التحقق من إجمالي الكمية المطلوبة
+        //                decimal totalNeeded = existingItem.Quantity + quantity;
+        //                if (_selectedProduct.CurrentStock < totalNeeded)
+        //                {
+        //                    MessageBox.Show($"الكمية الإجمالية غير متوفرة!\nالمتوفر: {_selectedProduct.CurrentStock}, الإجمالي المطلوب: {totalNeeded}",
+        //                                  "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
+        //                    return;
+        //                }
 
-                        existingItem.Quantity = (int)totalNeeded;
-                        existingItem.UnitPrice = price;
-                    }
-                }
-                else
-                {
-                    // إضافة عنصر جديد
-                    var newItem = new SalesInvoiceDetail
-                    {
-                        ProductId = _selectedProduct.ProductId,
-                        ProductName = _selectedProduct.ProductName,
-                        Barcode = _selectedProduct.Barcode,
-                        Quantity = quantity,
-                        UnitPrice = price
-                    };
+        //                existingItem.Quantity = (int)totalNeeded;
+        //                existingItem.UnitPrice = price;
+        //            }
+        //        }
+        //        else
+        //        {
+        //            // إضافة عنصر جديد
+        //            var newItem = new SalesInvoiceDetail
+        //            {
+        //                ProductId = _selectedProduct.ProductId,
+        //                ProductName = _selectedProduct.ProductName,
+        //                Barcode = _selectedProduct.Barcode,
+        //                Quantity = quantity,
+        //                UnitPrice = price
+        //            };
 
-                    _invoiceItems.Add(newItem);
-                }
+        //            _invoiceItems.Add(newItem);
+        //        }
 
-                // إضافة المنتج للمنتجات السريعة
-             //   AddToQuickProducts(_selectedProduct);
+        //        // إضافة المنتج للمنتجات السريعة
+        //     //   AddToQuickProducts(_selectedProduct);
 
-                // مسح البيانات المدخلة
-                ClearSelection();
+        //        // مسح البيانات المدخلة
+        //        ClearSelection();
 
-                // التركيز على البحث
-                if (txtProductSearch != null)
-                    txtProductSearch.Focus();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في إضافة العنصر: {ex.Message}", "خطأ",
-                              MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
+        //        // التركيز على البحث
+        //        if (txtProductSearch != null)
+        //            txtProductSearch.Focus();
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        MessageBox.Show($"خطأ في إضافة العنصر: {ex.Message}", "خطأ",
+        //                      MessageBoxButton.OK, MessageBoxImage.Error);
+        //    }
+        //}
 
         private void BtnImportFromExcel_Click(object sender, RoutedEventArgs e)
         {
@@ -736,7 +869,7 @@ namespace WarehouseSystem.Windows
                     CustomerId = (int)cmbCustomers.SelectedValue,
                     InvoiceDate = dpInvoiceDate.SelectedDate ?? DateTime.Today,
                     TotalAmount = _invoiceItems.Sum(item => item.TotalPrice),
-                    Notes = txtNotes.Text ?? ""
+                    //Notes = txtNotes.Text ?? ""
                 };
 
                 var details = _invoiceItems.ToList();
@@ -909,7 +1042,7 @@ namespace WarehouseSystem.Windows
             txtInvoiceNumber.Text = _isEditMode ? txtInvoiceNumber.Text : GenerateInvoiceNumber();
             cmbCustomers.SelectedIndex = -1;
             dpInvoiceDate.SelectedDate = DateTime.Today;
-            txtNotes.Text = "";
+            //txtNotes.Text = "";
             _invoiceItems.Clear();
             ClearSelection();
         }
@@ -933,734 +1066,3 @@ namespace WarehouseSystem.Windows
         #endregion
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-//using System;
-//using System.Collections.Generic;
-//using System.Collections.ObjectModel;
-//using System.Linq;
-//using System.Windows;
-//using System.Windows.Controls;
-//using System.Windows.Input;
-//using System.Windows.Threading;
-//using WarehouseSystem.Controls;
-//using WarehouseSystem.Models;
-//using WarehouseSystem.Services;
-//using WpfApp1.Service;
-
-//namespace WarehouseSystem.Windows
-//{
-//    public partial class SalesInvoiceFormWindow : Window
-//    {
-//        private readonly ProductService _productService;
-//        private readonly CustomerService _customerService;
-//        private readonly SalesInvoiceService _salesInvoiceService;
-
-//        public ObservableCollection<SalesInvoiceDetail> _invoiceItems { get; set; }
-
-//        private List<Product> _allProducts;
-//        private List<Product> _filteredProducts;
-//        private Product _selectedProduct;
-//        private DispatcherTimer _searchTimer;
-//        private List<Product> _quickProducts;
-//        private int? _invoiceId;
-//        private bool _isEditMode;
-
-//        public SalesInvoiceFormWindow(int? invoiceId = null)
-//        {
-//            InitializeComponent();
-//            _productService = new ProductService();
-//            _customerService = new CustomerService();
-//            _salesInvoiceService = new SalesInvoiceService();
-//            _invoiceId = invoiceId;
-
-//            _invoiceItems = new ObservableCollection<SalesInvoiceDetail>();
-//            _filteredProducts = new List<Product>();
-//            _quickProducts = new List<Product>();
-//            _isEditMode = invoiceId.HasValue;
-
-
-//            InitializeTimer();
-//            InitializeForm();
-//            LoadData();
-
-//            if (_isEditMode)
-//                LoadInvoiceForEdit();
-
-
-
-//        }
-
-//        private void LoadInvoiceForEdit()
-//        {
-//            if (!_invoiceId.HasValue) return;
-
-//            try
-//            {
-//                // تحميل بيانات الفاتورة
-//                var invoice = _salesInvoiceService.GetSalesInvoiceById(_invoiceId.Value);
-//                if (invoice == null)
-//                {
-//                    MessageBox.Show("لم يتم العثور على الفاتورة", "خطأ",
-//                                   MessageBoxButton.OK, MessageBoxImage.Error);
-//                    Close();
-//                    return;
-//                }
-
-//                // ملء البيانات الأساسية
-//                txtInvoiceNumber.Text = invoice.InvoiceNumber;
-//                cmbCustomers.SelectedValue = invoice.CustomerId;
-//                dpInvoiceDate.SelectedDate = invoice.InvoiceDate;
-
-//                // تحميل تفاصيل الفاتورة
-//                var details = _salesInvoiceService.GetSalesInvoiceDetails(_invoiceId.Value);
-//                _invoiceItems.Clear();
-//                foreach (var detail in details)
-//                {
-//                    _invoiceItems.Add(detail);
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في تحميل بيانات الفاتورة: {ex.Message}", "خطأ",
-//                               MessageBoxButton.OK, MessageBoxImage.Error);
-//                Close();
-//            }
-//        }
-
-//        private void InitializeTimer()
-//        {
-//            _searchTimer = new DispatcherTimer();
-//            _searchTimer.Interval = TimeSpan.FromMilliseconds(300);
-//            _searchTimer.Tick += SearchTimer_Tick;
-//        }
-
-//        private void InitializeForm()
-//        {
-//            dgInvoiceItems.ItemsSource = _invoiceItems;
-//            txtInvoiceNumber.Text = GenerateInvoiceNumber();
-//            dpInvoiceDate.SelectedDate = DateTime.Today;
-
-//            _invoiceItems.CollectionChanged += InvoiceItems_CollectionChanged;
-//        }
-
-//        private void LoadData()
-//        {
-//            try
-//            {
-//                // تحميل المنتجات
-//                _allProducts = _productService.GetAllProducts();
-
-//                // تحميل العملاء
-//                var customers = _customerService.GetAllCustomers();
-//                cmbCustomers.ItemsSource = customers;
-
-//                // تحميل المنتجات السريعة
-//                LoadQuickProducts();
-
-//                // تركيز على حقل البحث
-//                txtProductSearch.Focus();
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في تحميل البيانات: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Error);
-//            }
-//        }
-
-//        private void LoadQuickProducts()
-//        {
-//            try
-//            {
-//                // تحميل أكثر 8 منتجات مبيعاً أو استخداماً
-//                _quickProducts = _allProducts.Take(8).ToList();
-
-//                // مسح الأزرار الحالية
-//                pnlQuickProducts.Children.Clear();
-
-//                // إضافة أزرار المنتجات السريعة
-//                foreach (var product in _quickProducts)
-//                {
-//                    var button = new Button
-//                    {
-//                        Content = $"{product.ProductName}\n{product.ReferencePrice:F2} ج",
-//                        Tag = product,
-//                        Style = (Style)FindResource("QuickProductButtonStyle"),
-//                        ToolTip = $"{product.ProductName} - {product.ReferencePrice:F2} جنيه"
-//                    };
-
-//                    button.Click += QuickProductButton_Click;
-//                    pnlQuickProducts.Children.Add(button);
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في تحميل المنتجات السريعة: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//        }
-
-//        private string GenerateInvoiceNumber()
-//        {
-//            return $"S{DateTime.Now:yyyyMMddHHmmss}";
-//        }
-
-//        #region البحث والتصفية
-
-//        private void TxtProductSearch_TextChanged(object sender, TextChangedEventArgs e)
-//        {
-//            _searchTimer.Stop();
-//            _searchTimer.Start();
-//        }
-
-//        private void SearchTimer_Tick(object sender, EventArgs e)
-//        {
-//            _searchTimer.Stop();
-//            PerformSearch();
-//        }
-
-//        private void PerformSearch()
-//        {
-//            try
-//            {
-//                string searchText = txtProductSearch.Text.Trim();
-
-//                if (string.IsNullOrEmpty(searchText))
-//                {
-//                    popupProductSearch.IsOpen = false;
-//                    return;
-//                }
-
-//                if (searchText.Length < 2)
-//                    return;
-
-//                _filteredProducts = _allProducts.Where(p =>
-//                    p.ProductName.Contains(searchText) ||
-//                    p.Barcode.Contains(searchText) ||
-//                    p.ProductId.ToString().Contains(searchText)
-//                ).Take(10).ToList();
-
-//                if (_filteredProducts.Any())
-//                {
-//                    lstProductSearch.ItemsSource = _filteredProducts;
-//                    popupProductSearch.IsOpen = true;
-//                }
-//                else
-//                {
-//                    popupProductSearch.IsOpen = false;
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في البحث: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//        }
-
-//        private void TxtProductSearch_KeyDown(object sender, KeyEventArgs e)
-//        {
-//            if (!popupProductSearch.IsOpen)
-//                return;
-
-//            switch (e.Key)
-//            {
-//                case Key.Down:
-//                    if (lstProductSearch.Items.Count > 0)
-//                    {
-//                        lstProductSearch.SelectedIndex = lstProductSearch.SelectedIndex < 0 ? 0 :
-//                            Math.Min(lstProductSearch.SelectedIndex + 1, lstProductSearch.Items.Count - 1);
-//                        lstProductSearch.ScrollIntoView(lstProductSearch.SelectedItem);
-//                    }
-//                    e.Handled = true;
-//                    break;
-
-//                case Key.Up:
-//                    if (lstProductSearch.Items.Count > 0)
-//                    {
-//                        lstProductSearch.SelectedIndex = lstProductSearch.SelectedIndex <= 0 ?
-//                            lstProductSearch.Items.Count - 1 : lstProductSearch.SelectedIndex - 1;
-//                        lstProductSearch.ScrollIntoView(lstProductSearch.SelectedItem);
-//                    }
-//                    e.Handled = true;
-//                    break;
-
-//                case Key.Enter:
-//                    if (lstProductSearch.SelectedItem != null)
-//                    {
-//                        SelectProduct((Product)lstProductSearch.SelectedItem);
-//                    }
-//                    e.Handled = true;
-//                    break;
-
-//                case Key.Escape:
-//                    popupProductSearch.IsOpen = false;
-//                    e.Handled = true;
-//                    break;
-//            }
-//        }
-
-//        private void LstProductSearch_SelectionChanged(object sender, SelectionChangedEventArgs e)
-//        {
-//            if (lstProductSearch.SelectedItem != null)
-//            {
-//                SelectProduct((Product)lstProductSearch.SelectedItem);
-//            }
-//        }
-
-//        private void LstProductSearch_KeyDown(object sender, KeyEventArgs e)
-//        {
-//            if (e.Key == Key.Enter && lstProductSearch.SelectedItem != null)
-//            {
-//                SelectProduct((Product)lstProductSearch.SelectedItem);
-//                e.Handled = true;
-//            }
-//        }
-
-//        private void SelectProduct(Product product)
-//        {
-//            try
-//            {
-//                _selectedProduct = product;
-//                txtProductSearch.Text = product.ProductName;
-
-//                // الحصول على السعر الحقيقي من قاعدة البيانات
-//                var stockInfo = _salesInvoiceService.GetProductStockInfo(product.ProductId);
-//                if (stockInfo != null)
-//                {
-//                    txtPrice.Text = stockInfo.ReferencePrice.ToString("F2");
-
-//                    // عرض حالة المخزون
-//                    DisplayStockStatus(stockInfo);
-//                }
-//                else
-//                {
-//                    txtPrice.Text = product.ReferencePrice .ToString("F2");
-//                }
-
-//                popupProductSearch.IsOpen = false;
-
-//                // إضافة للمنتجات السريعة إذا لم يكن موجوداً
-//                AddToQuickProducts(product);
-
-//                // التركيز على حقل الكمية
-//                txtQuantity.Focus();
-//                txtQuantity.SelectAll();
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في اختيار المنتج: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//        }
-
-//        private void DisplayStockStatus(ProductStockInfo stockInfo)
-//        {
-//            // يمكن إضافة label لعرض حالة المخزون
-//            // أو عرض رسالة في الـ status bar
-//            if (stockInfo.CurrentStock <= 0)
-//            {
-//                MessageBox.Show($"تحذير: المنتج '{stockInfo.ProductName}' غير متوفر في المخزون",
-//                              "نفاد المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//            else if (stockInfo.IsLowStock)
-//            {
-//                MessageBox.Show($"تحذير: المنتج '{stockInfo.ProductName}' كمية قليلة - المتوفر: {stockInfo.CurrentStock}",
-//                              "مخزون قليل", MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//        }
-
-//        #endregion
-
-//        #region مسح الباركود
-
-//        private void TxtBarcodeScan_TextChanged(object sender, TextChangedEventArgs e)
-//        {
-//            string barcode = txtBarcodeScan.Text.Trim();
-
-//            if (barcode.Length >= 8) // افتراض أن الباركود على الأقل 8 خانات
-//            {
-//                SearchByBarcode(barcode);
-//            }
-//        }
-
-//        private void TxtBarcodeScan_KeyDown(object sender, KeyEventArgs e)
-//        {
-//            if (e.Key == Key.Enter)
-//            {
-//                string barcode = txtBarcodeScan.Text.Trim();
-//                if (!string.IsNullOrEmpty(barcode))
-//                {
-//                    SearchByBarcode(barcode);
-//                }
-//            }
-//        }
-
-//        private void SearchByBarcode(string barcode)
-//        {
-//            try
-//            {
-//                var product = _allProducts.FirstOrDefault(p => p.Barcode == barcode);
-
-//                if (product != null)
-//                {
-//                    SelectProduct(product);
-//                    txtBarcodeScan.Text = "";
-//                }
-//                else
-//                {
-//                    MessageBox.Show($"لم يتم العثور على منتج بالباركود: {barcode}", "منتج غير موجود",
-//                                  MessageBoxButton.OK, MessageBoxImage.Information);
-//                    txtBarcodeScan.SelectAll();
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في البحث بالباركود: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Error);
-//            }
-//        }
-
-//        #endregion
-
-//        #region المنتجات السريعة
-
-//        private void QuickProductButton_Click(object sender, RoutedEventArgs e)
-//        {
-//            try
-//            {
-//                var button = sender as Button;
-//                var product = button?.Tag as Product;
-
-//                if (product != null)
-//                {
-//                    SelectProduct(product);
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في اختيار المنتج السريع: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Warning);
-//            }
-//        }
-
-//        private void AddToQuickProducts(Product product)
-//        {
-//            try
-//            {
-//                if (!_quickProducts.Any(p => p.ProductId == product.ProductId))
-//                {
-//                    _quickProducts.Insert(0, product);
-
-//                    // الحفاظ على 8 منتجات فقط
-//                    if (_quickProducts.Count > 8)
-//                    {
-//                        _quickProducts = _quickProducts.Take(8).ToList();
-//                    }
-
-//                    // إعادة تحميل الأزرار
-//                    LoadQuickProducts();
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                // تجاهل الخطأ لأنه غير مهم
-//            }
-//        }
-
-//        #endregion
-
-//        #region إدارة العناصر
-
-//        private void BtnAddItem_Click(object sender, RoutedEventArgs e)
-//        {
-//            AddCurrentItem();
-//        }
-
-//        private void AddCurrentItem()
-//        {
-//            try
-//            {
-//                if (_selectedProduct == null)
-//                {
-//                    MessageBox.Show("يرجى اختيار منتج أولاً", "تنبيه",
-//                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    txtProductSearch.Focus();
-//                    return;
-//                }
-
-//                if (!decimal.TryParse(txtQuantity.Text, out decimal quantity) || quantity <= 0)
-//                {
-//                    MessageBox.Show("يرجى إدخال كمية صحيحة", "تنبيه",
-//                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    txtQuantity.Focus();
-//                    txtQuantity.SelectAll();
-//                    return;
-//                }
-
-//                if (!decimal.TryParse(txtPrice.Text, out decimal price) || price < 0)
-//                {
-//                    MessageBox.Show("يرجى إدخال سعر صحيح", "تنبيه",
-//                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    txtPrice.Focus();
-//                    txtPrice.SelectAll();
-//                    return;
-//                }
-
-//                // التحقق من توفر الكمية في المخزون
-//                int availableStock = _salesInvoiceService.GetProductAvailableStock(_selectedProduct.ProductId);
-//                if (availableStock < quantity)
-//                {
-//                    MessageBox.Show($"الكمية المطلوبة غير متوفرة!\nالمتوفر: {availableStock}, المطلوب: {quantity}",
-//                                  "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    txtQuantity.Focus();
-//                    txtQuantity.SelectAll();
-//                    return;
-//                }
-
-//                // التحقق من وجود المنتج مسبقاً في الفاتورة
-//                var existingItem = _invoiceItems.FirstOrDefault(item => item.ProductId == _selectedProduct.ProductId);
-
-//                if (existingItem != null)
-//                {
-//                    var result = MessageBox.Show("هذا المنتج موجود بالفعل في الفاتورة. هل تريد زيادة الكمية؟",
-//                                               "منتج موجود", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-//                    if (result == MessageBoxResult.Yes)
-//                    {
-//                        // التحقق من إجمالي الكمية المطلوبة
-//                        decimal totalNeeded = existingItem.Quantity + quantity;
-//                        if (availableStock < totalNeeded)
-//                        {
-//                            MessageBox.Show($"الكمية الإجمالية غير متوفرة!\nالمتوفر: {availableStock}, الإجمالي المطلوب: {totalNeeded}",
-//                                          "نقص في المخزون", MessageBoxButton.OK, MessageBoxImage.Warning);
-//                            return;
-//                        }
-
-//                        existingItem.Quantity = (int)totalNeeded; // تحديث الكمية
-//                        existingItem.UnitPrice = price; // تحديث السعر
-//                    }
-//                }
-//                else
-//                {
-//                    // إضافة عنصر جديد
-//                    var newItem = new SalesInvoiceDetail
-//                    {
-//                        ProductId = _selectedProduct.ProductId,
-//                        ProductName = _selectedProduct.ProductName,
-//                        Barcode = _selectedProduct.Barcode,
-//                        Quantity = (int)quantity,
-//                        UnitPrice = price
-//                    };
-
-//                    _invoiceItems.Add(newItem);
-//                }
-
-//                // مسح الحقول وإعادة التركيز
-//                ClearInputFields();
-//                txtProductSearch.Focus();
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في إضافة العنصر: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Error);
-//            }
-//        }
-
-//        private void BtnDeleteItem_Click(object sender, RoutedEventArgs e)
-//        {
-//            try
-//            {
-//                var button = sender as Button;
-//                var item = button?.DataContext as SalesInvoiceDetail;
-
-//                if (item != null)
-//                {
-//                    var result = MessageBox.Show($"هل أنت متأكد من حذف {item.ProductName}؟",
-//                                               "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-//                    if (result == MessageBoxResult.Yes)
-//                    {
-//                        _invoiceItems.Remove(item);
-//                    }
-//                }
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في حذف العنصر: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Error);
-//            }
-//        }
-
-//        private void InvoiceItems_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-//        {
-//            UpdateTotals();
-//        }
-
-//        private void UpdateTotals()
-//        {
-//            try
-//            {
-//                decimal total = _invoiceItems.Sum(item => item.TotalPrice);
-//                int itemsCount = _invoiceItems.Count;
-
-//                txtTotalAmount.Text = $"{total:F2} جنيه";
-//                txtItemsCount.Text = itemsCount.ToString();
-//            }
-//            catch (Exception ex)
-//            {
-//                // تجاهل الخطأ في حساب الإجماليات
-//                txtTotalAmount.Text = "0.00 جنيه";
-//                txtItemsCount.Text = "0";
-//            }
-//        }
-
-//        #endregion
-
-//        #region اختصارات لوحة المفاتيح
-
-//        private void TxtQuantity_KeyDown(object sender, KeyEventArgs e)
-//        {
-//            if (e.Key == Key.Enter)
-//            {
-//                txtPrice.Focus();
-//                txtPrice.SelectAll();
-//            }
-//        }
-
-//        private void TxtPrice_KeyDown(object sender, KeyEventArgs e)
-//        {
-//            if (e.Key == Key.Enter)
-//            {
-//                AddCurrentItem();
-//            }
-//        }
-
-//        #endregion
-
-//        #region أزرار التحكم
-
-//        private void BtnSave_Click(object sender, RoutedEventArgs e)
-//        {
-//            SaveInvoice();
-//        }
-
-//        private void SaveInvoice()
-//        {
-//            try
-//            {
-//                if (cmbCustomers.SelectedItem == null)
-//                {
-//                    MessageBox.Show("يرجى اختيار عميل", "تنبيه",
-//                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    cmbCustomers.Focus();
-//                    return;
-//                }
-
-//                if (!_invoiceItems.Any())
-//                {
-//                    MessageBox.Show("يرجى إضافة عناصر للفاتورة", "تنبيه",
-//                                  MessageBoxButton.OK, MessageBoxImage.Warning);
-//                    txtProductSearch.Focus();
-//                    return;
-//                }
-
-//                // إنشاء كائن الفاتورة
-//                var invoice = new SalesInvoice
-//                {
-//                    InvoiceId = _invoiceId??0 ,
-//                    InvoiceNumber = txtInvoiceNumber.Text,
-//                    CustomerId = (int)cmbCustomers.SelectedValue,
-//                    InvoiceDate = dpInvoiceDate.SelectedDate ?? DateTime.Today,
-//                    TotalAmount = _invoiceItems.Sum(item => item.TotalPrice),
-//                    Notes = ""
-//                };
-//                int? invoiceId = _invoiceId;
-//                // تحويل العناصر إلى List<SalesInvoiceDetail>
-//                var details = _invoiceItems.ToList();
-
-//                // حفظ الفاتورة مع التفاصيل
-//                if (_isEditMode)
-//                {
-//                    // تعديل فاتورة موجودة
-//                    _salesInvoiceService.UpdateSalesInvoice(invoice, details);
-//                    MessageBox.Show("تم تعديل الفاتورة بنجاح", "نجح",
-//                                   MessageBoxButton.OK, MessageBoxImage.Information);
-//                }
-//                else
-//                {
-//                    // إضافة فاتورة جديدة
-//                    invoiceId = _salesInvoiceService.AddSalesInvoice(invoice, details);
-//                    MessageBox.Show($"تم إضافة الفاتورة بنجاح\nرقم الفاتورة: {invoice.InvoiceNumber}", "نجح",
-//                                   MessageBoxButton.OK, MessageBoxImage.Information);
-//                }
-
-//            }
-//            catch (Exception ex)
-//            {
-//                MessageBox.Show($"خطأ في حفظ الفاتورة: {ex.Message}", "خطأ",
-//                              MessageBoxButton.OK, MessageBoxImage.Error);
-//            }
-//        }
-
-//        private void BtnCancel_Click(object sender, RoutedEventArgs e)
-//        {
-//            var result = MessageBox.Show("هل أنت متأكد من إلغاء الفاتورة؟ سيتم فقدان جميع البيانات المدخلة.",
-//                                       "تأكيد الإلغاء", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-//            if (result == MessageBoxResult.Yes)
-//            {
-//                this.Close();
-//            }
-//        }
-
-//        private void BtnClear_Click(object sender, RoutedEventArgs e)
-//        {
-//            var result = MessageBox.Show("هل أنت متأكد من مسح جميع بيانات الفاتورة؟",
-//                                       "تأكيد المسح", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-//            if (result == MessageBoxResult.Yes)
-//            {
-//                ClearForm();
-//            }
-//        }
-
-//        #endregion
-
-//        #region مساعد
-
-//        private void ClearInputFields()
-//        {
-//            txtProductSearch.Text = "";
-//            txtBarcodeScan.Text = "";
-//            txtQuantity.Text = "";
-//            txtPrice.Text = "";
-//            _selectedProduct = null;
-//            popupProductSearch.IsOpen = false;
-//        }
-
-//        private void ClearForm()
-//        {
-//            ClearInputFields();
-//            _invoiceItems.Clear();
-//            cmbCustomers.SelectedItem = null;
-//            txtInvoiceNumber.Text = GenerateInvoiceNumber();
-//            dpInvoiceDate.SelectedDate = DateTime.Today;
-//            txtProductSearch.Focus();
-//        }
-
-//        #endregion
-//    }
-//}
