@@ -319,6 +319,7 @@ namespace WarehouseSystem.Models
         private int _quantity;
         private decimal _unitPrice;
         private decimal _totalPrice;
+        private byte[] _productImage; // ✅ إضافة الصورة
 
         public int DetailId
         {
@@ -378,6 +379,17 @@ namespace WarehouseSystem.Models
             set { _totalPrice = value; OnPropertyChanged(nameof(TotalPrice)); }
         }
 
+        // ✅ خاصية الصورة
+        public byte[] ProductImage
+        {
+            get => _productImage;
+            set
+            {
+                _productImage = value;
+                OnPropertyChanged(nameof(ProductImage));
+            }
+        }
+
         private void UpdateTotalPrice()
         {
             TotalPrice = Quantity * UnitPrice;
@@ -389,7 +401,6 @@ namespace WarehouseSystem.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
-
     // نموذج حركة المخزون
     public class StockMovement : INotifyPropertyChanged
     {

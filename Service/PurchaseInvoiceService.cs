@@ -36,7 +36,61 @@ namespace WarehouseSystem.Services
             var dt = _dbHelper.ExecuteQuery(query);
             return ConvertDataTableToPurchaseInvoices(dt);
         }
+        /// <summary>
+        /// الحصول على تفاصيل فاتورة شراء مع الصور
+        /// </summary>
+        public List<PurchaseInvoiceDetail> GetPurchaseInvoiceDetailsWithImages(int invoiceId)
+        {
+            string query = @"
+        SELECT 
+            pid.DetailId,
+            pid.InvoiceId,
+            pid.ProductId,
+            pid.Quantity,
+            pid.UnitPrice,
+            pid.TotalPrice,
+            p.ProductName, 
+            p.Barcode,
+            p.ProductImage -- ✅ إضافة الصورة
+        FROM PurchaseInvoiceDetails pid
+        INNER JOIN Products p ON pid.ProductId = p.ProductId
+        WHERE pid.InvoiceId = @InvoiceId
+        ORDER BY pid.DetailId";
 
+            var parameters = new Dictionary<string, object>
+    {
+        { "@InvoiceId", invoiceId }
+    };
+
+            var dt = _dbHelper.ExecuteQuery(query, parameters);
+            return ConvertDataTableToPurchaseDetailsWithImages(dt);
+        }
+
+        /// <summary>
+        /// تحويل DataTable إلى قائمة تفاصيل فواتير الشراء مع الصور
+        /// </summary>
+        private List<PurchaseInvoiceDetail> ConvertDataTableToPurchaseDetailsWithImages(DataTable dt)
+        {
+            var details = new List<PurchaseInvoiceDetail>();
+
+            foreach (DataRow row in dt.Rows)
+            {
+                details.Add(new PurchaseInvoiceDetail
+                {
+                    DetailId = Convert.ToInt32(row["DetailId"]),
+                    InvoiceId = Convert.ToInt32(row["InvoiceId"]),
+                    ProductId = Convert.ToInt32(row["ProductId"]),
+                    ProductName = row["ProductName"].ToString(),
+                    Barcode = row["Barcode"].ToString(),
+                    Quantity = Convert.ToInt32(row["Quantity"]),
+                    UnitPrice = Convert.ToDecimal(row["UnitPrice"]),
+                    TotalPrice = Convert.ToDecimal(row["TotalPrice"]),
+                    ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
+                });
+            }
+
+            return details;
+        }
         /// <summary>
         /// الحصول على فاتورة شراء محددة
         /// </summary>
@@ -446,28 +500,30 @@ namespace WarehouseSystem.Services
                 p.ProductName,
                 p.Barcode,
                 p.ReferencePrice,
-                p.ProductImage,        
-                p.ImageFileName,       
                 p.CreatedDate,
+                p.ProductImage, -- ✅ إضافة الصورة
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
                 AS CurrentStock,
-                CASE 
-                    WHEN SUM(sm.Quantity) > 0 
-                    THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                    ELSE 0 
-                END as AverageCost
-            FROM Products p
-            LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
-            GROUP BY p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, 
-                     p.ProductImage, p.ImageFileName, p.CreatedDate
-            ORDER BY p.ProductName";
+                   CASE 
+                       WHEN SUM(sm.Quantity) > 0 
+                       THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                       ELSE 0 
+                   END as AverageCost
+            FROM 
+                Products p
+            LEFT JOIN 
+                StockMovements sm ON p.ProductId = sm.ProductId
+            GROUP BY 
+                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate, p.ProductImage
+            ORDER BY 
+                p.ProductName";
 
                 DataTable dt = _dbHelper.ExecuteQuery(query);
 
                 foreach (DataRow row in dt.Rows)
                 {
-                    var product = new ProductViewModelInPurchase
+                    allProducts.Add(new ProductViewModelInPurchase
                     {
                         ProductId = Convert.ToInt32(row["ProductId"]),
                         Barcode = row["Barcode"].ToString(),
@@ -475,16 +531,9 @@ namespace WarehouseSystem.Services
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
                         //AverageCost = Convert.ToDecimal(row["AverageCost"]),
-                        CreatedDate = Convert.ToDateTime(row["CreatedDate"])
-                    };
-
-                    // ✅ تحميل الصورة
-                    if (row["ProductImage"] != DBNull.Value)
-                    {
-                        product.ProductImage = (byte[])row["ProductImage"];
-                    }
-
-                    allProducts.Add(product);
+                        CreatedDate = Convert.ToDateTime(row["CreatedDate"]),
+                        ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
+                    });
                 }
 
                 return allProducts;
@@ -492,7 +541,7 @@ namespace WarehouseSystem.Services
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في تحميل المنتجات:\n{ex.Message}", "خطأ",
-                               MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBoxButton.OK, MessageBoxImage.Error);
                 return allProducts;
             }
         }

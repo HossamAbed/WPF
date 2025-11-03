@@ -1,11 +1,6 @@
-﻿using Microsoft.Win32;
-using OfficeOpenXml;
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Data;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -143,8 +138,8 @@ namespace WarehouseSystem.Windows
                 dpInvoiceDate.SelectedDate = invoice.InvoiceDate;
                 //txtNotes.Text = invoice.Notes;
 
-                // تحميل تفاصيل الفاتورة
-                var details = _salesInvoiceService.GetSalesInvoiceDetails(_invoiceId.Value);
+                // تحميل تفاصيل الفاتورة مع الصور 🖼️
+                var details = _salesInvoiceService.GetSalesInvoiceDetailsWithImages(_invoiceId.Value); // ✅ مع الصور
                 _invoiceItems.Clear();
                 foreach (var detail in details)
                 {
@@ -1053,7 +1048,112 @@ namespace WarehouseSystem.Windows
         }
 
         #endregion
+        // عرض صورة من نتائج البحث
+        private void ProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (sender is Border border && border.Tag is ProductViewModelInSales product)
+                {
+                    if (product.ProductImage != null && product.ProductImage.Length > 0)
+                    {
+                        var viewer = new ImageViewerWindow(product.ProductImage, product.ProductName);
+                        viewer.ShowDialog();
+                    }
+                    else
+                    {
+                        MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
 
+        // عرض صورة المنتج المختار
+        private void SelectedProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (_selectedProductImage != null && _selectedProductImage.Length > 0)
+                {
+                    var viewer = new ImageViewerWindow(_selectedProductImage,
+                                                      lblSelectedProductName?.Text ?? "المنتج");
+                    viewer.ShowDialog();
+                }
+                else
+                {
+                    MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                   MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        // ✅ عرض صورة من الجدول
+        private void DataGridProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                // محاولة الحصول على البيانات من مصادر متعددة
+                SalesInvoiceDetail detail = null;
+
+                if (sender is Border border)
+                {
+                    detail = border.Tag as SalesInvoiceDetail;
+
+                    // إذا Tag مش موجود، جرب DataContext
+                    if (detail == null)
+                        detail = border.DataContext as SalesInvoiceDetail;
+                }
+                else if (sender is Image image)
+                {
+                    detail = image.Tag as SalesInvoiceDetail;
+
+                    if (detail == null)
+                        detail = image.DataContext as SalesInvoiceDetail;
+                }
+                else if (sender is FrameworkElement element)
+                {
+                    detail = element.DataContext as SalesInvoiceDetail;
+                }
+
+                // إذا لقينا المنتج
+                if (detail != null)
+                {
+                    if (detail.ProductImage != null && detail.ProductImage.Length > 0)
+                    {
+                        var viewer = new ImageViewerWindow(detail.ProductImage, detail.ProductName);
+                        viewer.ShowDialog();
+                    }
+                    else
+                    {
+                        MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                else
+                {
+                    // Debug: طباعة نوع الـ sender
+                    MessageBox.Show($"لم يتم العثور على بيانات المنتج\nSender Type: {sender?.GetType().Name}",
+                                  "Debug", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+
+                e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}",
+                               "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
         #region تنظيف الموارد
 
         protected override void OnClosed(EventArgs e)

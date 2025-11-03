@@ -9,10 +9,12 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
 using static WarehouseSystem.Services.PurchaseInvoiceService;
+using static WarehouseSystem.Services.SalesInvoiceService;
 
 namespace WarehouseSystem.Windows
 {
@@ -31,7 +33,7 @@ namespace WarehouseSystem.Windows
         private List<ProductViewModelInPurchase> _filteredProducts;
         private ProductViewModelInPurchase _selectedProduct;
         private System.Timers.Timer _searchTimer;
-
+        private byte[] _selectedProductImage;
         public PurchaseInvoiceFormWindow(int? invoiceId = null)
         {
             InitializeComponent();
@@ -40,6 +42,7 @@ namespace WarehouseSystem.Windows
             _invoiceDetails = new ObservableCollection<PurchaseInvoiceDetail>();
             _invoiceId = invoiceId;
             _isEditMode = invoiceId.HasValue;
+
 
             InitializeWindow();
             LoadData();
@@ -60,7 +63,7 @@ namespace WarehouseSystem.Windows
             lblTitle.Text = _isEditMode ? "تعديل فاتورة الشراء" : "إضافة فاتورة شراء جديدة";
 
             // ربط البيانات
-            dgDetails.ItemsSource = _invoiceDetails;
+            dgInvoiceItems.ItemsSource = _invoiceDetails;
 
             // تعيين التاريخ الافتراضي
             dpInvoiceDate.SelectedDate = DateTime.Today;
@@ -140,8 +143,8 @@ namespace WarehouseSystem.Windows
                 dpInvoiceDate.SelectedDate = invoice.InvoiceDate;
                 txtNotes.Text = invoice.Notes;
 
-                // تحميل تفاصيل الفاتورة
-                var details = _purchaseService.GetPurchaseInvoiceDetails(_invoiceId.Value);
+                // تحميل تفاصيل الفاتورة مع الصور 🖼️
+                var details = _purchaseService.GetPurchaseInvoiceDetailsWithImages(_invoiceId.Value); // ✅
                 _invoiceDetails.Clear();
                 foreach (var detail in details)
                 {
@@ -339,10 +342,44 @@ namespace WarehouseSystem.Windows
             if (lblSelectedProductName != null)
                 lblSelectedProductName.Text = product.ProductName ?? "غير محدد";
 
-           
+            if (lblSelectedProductCode != null)
+                lblSelectedProductCode.Text = $"الباركود: {product.Barcode ?? "غير محدد"}";
 
             if (lblSelectedProductStock != null)
                 lblSelectedProductStock.Text = $"السعر المرجعي: {product.ReferencePrice:F2} جنيه";
+
+            // 🖼️ عرض صورة المنتج
+            if (imgSelectedProduct != null)
+            {
+                if (product.ProductImage != null && product.ProductImage.Length > 0)
+                {
+                    try
+                    {
+                        using (var ms = new System.IO.MemoryStream(product.ProductImage))
+                        {
+                            var bitmap = new BitmapImage();
+                            bitmap.BeginInit();
+                            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                            bitmap.StreamSource = ms;
+                            bitmap.EndInit();
+                            bitmap.Freeze();
+
+                            imgSelectedProduct.Source = bitmap;
+                        }
+                        _selectedProductImage = product.ProductImage;
+                    }
+                    catch
+                    {
+                        imgSelectedProduct.Source = GetNoImageBitmap();
+                        _selectedProductImage = null;
+                    }
+                }
+                else
+                {
+                    imgSelectedProduct.Source = GetNoImageBitmap();
+                    _selectedProductImage = null;
+                }
+            }
 
             // تعيين السعر الافتراضي
             if (txtUnitPrice != null)
@@ -356,7 +393,49 @@ namespace WarehouseSystem.Windows
             if (gridSelectedProduct != null)
                 gridSelectedProduct.Visibility = Visibility.Visible;
         }
+        private BitmapImage GetNoImageBitmap()
+        {
+            try
+            {
+                var uri = new Uri("pack://application:,,,/Resources/no-image.png");
+                return new BitmapImage(uri);
+            }
+            catch
+            {
+                // إنشاء صورة رمادية ديناميكياً
+                int width = 100;
+                int height = 100;
+                var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
 
+                byte[] pixels = new byte[width * height * 4];
+                for (int i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = 200;     // Blue
+                    pixels[i + 1] = 200; // Green
+                    pixels[i + 2] = 200; // Red
+                    pixels[i + 3] = 255; // Alpha
+                }
+
+                bitmap.WritePixels(new Int32Rect(0, 0, width, height), pixels, width * 4, 0);
+
+                var bitmapImage = new BitmapImage();
+                using (var ms = new MemoryStream())
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    encoder.Save(ms);
+                    ms.Position = 0;
+
+                    bitmapImage.BeginInit();
+                    bitmapImage.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmapImage.StreamSource = ms;
+                    bitmapImage.EndInit();
+                    bitmapImage.Freeze();
+                }
+
+                return bitmapImage;
+            }
+        }
         // إلغاء الاختيار - Event Handler المفقود
         private void BtnClearSelection_Click(object sender, RoutedEventArgs e)
         {
@@ -366,6 +445,7 @@ namespace WarehouseSystem.Windows
         private void ClearSelection()
         {
             _selectedProduct = null;
+            _selectedProductImage = null; // ✅ مسح الصورة
 
             if (gridSelectedProduct != null)
                 gridSelectedProduct.Visibility = Visibility.Collapsed;
@@ -385,10 +465,13 @@ namespace WarehouseSystem.Windows
             if (borderSearchResults != null)
                 borderSearchResults.Visibility = Visibility.Collapsed;
 
+            // مسح الصورة المعروضة
+            if (imgSelectedProduct != null)
+                imgSelectedProduct.Source = null;
+
             if (txtProductSearch != null)
                 txtProductSearch.Focus();
         }
-
         #endregion
 
         #region التحقق من المدخلات
@@ -451,9 +534,9 @@ namespace WarehouseSystem.Windows
 
         #region أحداث المنتجات
 
+        // تحديث دالة BtnAddProduct_Click
         private void BtnAddProduct_Click(object sender, RoutedEventArgs e)
         {
-            // استخدام المنتج المختار من النظام الجديد
             ProductViewModelInPurchase selectedProduct = _selectedProduct;
 
             if (selectedProduct == null)
@@ -462,7 +545,7 @@ namespace WarehouseSystem.Windows
                                MessageBoxButton.OK, MessageBoxImage.Warning);
 
                 if (txtProductSearch != null)
-                    txtBarcode.Focus();
+                    txtProductSearch.Focus();
                 return;
             }
 
@@ -475,6 +558,7 @@ namespace WarehouseSystem.Windows
 
                 // التحقق من عدم تكرار المنتج
                 var existingDetail = _invoiceDetails.FirstOrDefault(d => d.ProductId == selectedProduct.ProductId);
+
                 if (existingDetail != null)
                 {
                     var result = MessageBox.Show(
@@ -488,40 +572,145 @@ namespace WarehouseSystem.Windows
                         existingDetail.Quantity += quantity;
                         existingDetail.TotalPrice = existingDetail.Quantity * existingDetail.UnitPrice;
 
+                        // ✅ تحديث السعر والصورة
+                        existingDetail.UnitPrice = unitPrice;
+                        if (_selectedProductImage != null)
+                            existingDetail.ProductImage = _selectedProductImage;
+
                         // تحديث الجدول
-                        dgDetails.ItemsSource = null;
-                        dgDetails.ItemsSource = _invoiceDetails;
+                        dgInvoiceItems.ItemsSource = null;
+                        dgInvoiceItems.ItemsSource = _invoiceDetails;
                         UpdateTotals();
                     }
                 }
                 else
                 {
-                    // إضافة المنتج الجديد
+                    // ✅ التأكد من نقل الصورة بشكل صحيح
                     var detail = new PurchaseInvoiceDetail
                     {
                         ProductId = selectedProduct.ProductId,
                         ProductName = selectedProduct.ProductName,
                         Barcode = selectedProduct.Barcode,
                         Quantity = quantity,
-                        UnitPrice = unitPrice
+                        UnitPrice = unitPrice,
+                        ProductImage = _selectedProductImage ?? selectedProduct.ProductImage // ✅ fallback
                     };
 
                     _invoiceDetails.Add(detail);
                 }
 
-                // إضافة المنتج للمنتجات السريعة
                 AddToQuickProducts(selectedProduct);
-
-                // مسح البيانات المدخلة
                 ClearSelection();
 
-                // التركيز على البحث
                 if (txtProductSearch != null)
-                    txtBarcode.Focus();
+                    txtProductSearch.Focus();
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ في إضافة المنتج: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // عرض صورة من نتائج البحث
+        private void ProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (sender is Border border && border.Tag is ProductViewModelInSales product)
+                {
+                    if (product.ProductImage != null && product.ProductImage.Length > 0)
+                    {
+                        var viewer = new ImageViewerWindow(product.ProductImage, product.ProductName);
+                        viewer.ShowDialog();
+                    }
+                    else
+                    {
+                        MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // عرض صورة المنتج المختار
+        private void SelectedProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (_selectedProductImage != null && _selectedProductImage.Length > 0)
+                {
+                    var viewer = new ImageViewerWindow(_selectedProductImage,
+                                                      lblSelectedProductName?.Text ?? "المنتج");
+                    viewer.ShowDialog();
+                }
+                else
+                {
+                    MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                   MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        // عرض صورة من الجدول
+        // ✅ عرض صورة من الجدول
+        // ✅ معالج محسن للنقر على الصور في DataGrid
+        private void DataGridProductImage_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                PurchaseInvoiceDetail detail = null;
+
+                // محاولة الحصول على البيانات من مصادر متعددة
+                if (sender is FrameworkElement element)
+                {
+                    // جرب Tag أولاً
+                    detail = element.Tag as PurchaseInvoiceDetail;
+
+                    // إذا مش موجود، جرب DataContext
+                    if (detail == null)
+                        detail = element.DataContext as PurchaseInvoiceDetail;
+
+                    // إذا لسه مش موجود، جرب الـ Parent
+                    if (detail == null && element.Parent is FrameworkElement parent)
+                        detail = parent.Tag as PurchaseInvoiceDetail ?? parent.DataContext as PurchaseInvoiceDetail;
+                }
+
+                // لو لقينا المنتج
+                if (detail != null)
+                {
+                    // التحقق من وجود الصورة
+                    if (detail.ProductImage != null && detail.ProductImage.Length > 0)
+                    {
+                        var viewer = new ImageViewerWindow(detail.ProductImage, detail.ProductName);
+                        viewer.ShowDialog();
+                    }
+                    else
+                    {
+                        MessageBox.Show($"لا توجد صورة للمنتج: {detail.ProductName}", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("لم يتم العثور على بيانات المنتج", "خطأ",
+                                  MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+
+                e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
                                MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -585,8 +774,8 @@ namespace WarehouseSystem.Windows
                         addedCount++;
                     }
 
-                    dgDetails.ItemsSource = null;
-                    dgDetails.ItemsSource = _invoiceDetails;
+                    dgInvoiceItems.ItemsSource = null;
+                    dgInvoiceItems.ItemsSource = _invoiceDetails;
                     UpdateTotals();
 
                     MessageBox.Show($"{addedCount} منتج تمت إضافته من الإكسل.", "تمت العملية", MessageBoxButton.OK, MessageBoxImage.Information);

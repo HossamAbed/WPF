@@ -39,6 +39,32 @@ namespace WarehouseSystem.Services
             return ConvertDataTableToSalesInvoices(dt);
         }
 
+        public List<SalesInvoiceDetail> GetSalesInvoiceDetailsWithImages(int invoiceId)
+        {
+            string query = @"
+        SELECT 
+            sid.DetailId,
+            sid.InvoiceId,
+            sid.ProductId,
+            sid.Quantity,
+            sid.UnitPrice,
+            sid.TotalPrice,
+            p.ProductName, 
+            p.Barcode,
+            p.ProductImage -- ✅ إضافة الصورة
+        FROM SalesInvoiceDetails sid
+        INNER JOIN Products p ON sid.ProductId = p.ProductId
+        WHERE sid.InvoiceId = @InvoiceId
+        ORDER BY sid.DetailId";
+
+            var parameters = new Dictionary<string, object>
+    {
+        { "@InvoiceId", invoiceId }
+    };
+
+            var dt = _dbHelper.ExecuteQuery(query, parameters);
+            return ConvertDataTableToSalesDetailsWithImages(dt);
+        }
         /// <summary>
         /// الحصول على فاتورة بيع محددة
         /// </summary>
@@ -60,6 +86,31 @@ namespace WarehouseSystem.Services
             return invoices.FirstOrDefault();
         }
 
+        /// <summary>
+        /// تحويل DataTable إلى قائمة تفاصيل فواتير البيع مع الصور
+        /// </summary>
+        private List<SalesInvoiceDetail> ConvertDataTableToSalesDetailsWithImages(DataTable dt)
+        {
+            var details = new List<SalesInvoiceDetail>();
+
+            foreach (DataRow row in dt.Rows)
+            {
+                details.Add(new SalesInvoiceDetail
+                {
+                    DetailId = Convert.ToInt32(row["DetailId"]),
+                    InvoiceId = Convert.ToInt32(row["InvoiceId"]),
+                    ProductId = Convert.ToInt32(row["ProductId"]),
+                    ProductName = row["ProductName"].ToString(),
+                    Barcode = row["Barcode"].ToString(),
+                    Quantity = Convert.ToInt32(row["Quantity"]),
+                    UnitPrice = Convert.ToDecimal(row["UnitPrice"]),
+                    TotalPrice = Convert.ToDecimal(row["TotalPrice"]),
+                    ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
+                });
+            }
+
+            return details;
+        }
         /// <summary>
         /// إضافة فاتورة بيع جديدة
         /// </summary>

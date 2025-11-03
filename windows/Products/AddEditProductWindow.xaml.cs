@@ -1,7 +1,5 @@
 ﻿using Microsoft.Win32;
 using OfficeOpenXml;
-using System;
-using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
 using System.IO;
@@ -10,8 +8,6 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using WarehouseSystem.Data;
-using WarehouseSystem.Models;
-using WpfApp1.windows.Products;
 
 namespace WarehouseSystem.Windows
 {

@@ -2,12 +2,9 @@
 using iTextSharp.text.pdf;
 using iTextSharp.text.pdf.draw;
 using OfficeOpenXml;
-using System;
-using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,7 +12,6 @@ using System.Windows.Media.Imaging;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
 using WarehouseSystem.Windows;
-using WpfApp1.windows.Products;
 using Image = System.Windows.Controls.Image;
 
 namespace WarehouseSystem.Controls
