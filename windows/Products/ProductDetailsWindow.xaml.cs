@@ -96,22 +96,34 @@ namespace WarehouseSystem.Windows
         private void LoadStockMovements()
         {
             string query = @"
-                SELECT TOP 20
-                    sm.MovementDate,
-                    sm.MovementType,
-                    sm.Quantity,
-                    sm.UnitCost,
-                    sm.RemainingQuantity,
-                    sm.InvoiceNumber,
-                    sm.Reference
-                FROM StockMovements sm
-                WHERE sm.ProductId = @ProductId
-                ORDER BY sm.MovementDate DESC";
+        SELECT TOP 20
+            sm.MovementDate,
+            sm.MovementType,
+            sm.Quantity,
+            sm.UnitCost,
+            sm.RemainingQuantity,
+            
+            -- ✅ إضافة حقول مفقودة
+            CASE 
+                WHEN sm.ReferenceType = 'Purchase' THEN 'ش-' + CAST(sm.ReferenceId AS NVARCHAR)
+                WHEN sm.ReferenceType = 'Sale' THEN 'ب-' + CAST(sm.ReferenceId AS NVARCHAR)
+                ELSE 'تعديل'
+            END AS InvoiceNumber,
+            
+            CASE 
+                WHEN sm.ReferenceType = 'Purchase' THEN N'فاتورة شراء'
+                WHEN sm.ReferenceType = 'Sale' THEN N'فاتورة بيع'
+                ELSE N'تسوية مخزون'
+            END AS Reference
+            
+        FROM StockMovements sm
+        WHERE sm.ProductId = @ProductId
+        ORDER BY sm.MovementDate DESC";
 
             var parameters = new Dictionary<string, object>
-            {
-                { "@ProductId", productId }
-            };
+    {
+        { "@ProductId", productId }
+    };
 
             DataTable dt = dbHelper.ExecuteQuery(query, parameters);
 
@@ -124,7 +136,7 @@ namespace WarehouseSystem.Windows
                     MovementDate = Convert.ToDateTime(row["MovementDate"]),
                     MovementType = GetMovementTypeText(row["MovementType"].ToString()),
                     Quantity = Convert.ToInt32(row["Quantity"]),
-                    UnitCost = Convert.ToDecimal(row["UnitCost"]),
+                    UnitCost = row["UnitCost"] != DBNull.Value ? Convert.ToDecimal(row["UnitCost"]) : 0,
                     RemainingQuantity = Convert.ToInt32(row["RemainingQuantity"]),
                     InvoiceNumber = row["InvoiceNumber"].ToString(),
                     Reference = row["Reference"].ToString()
@@ -133,7 +145,6 @@ namespace WarehouseSystem.Windows
 
             dgStockMovements.ItemsSource = movements;
         }
-
         private void LoadStatistics()
         {
             try

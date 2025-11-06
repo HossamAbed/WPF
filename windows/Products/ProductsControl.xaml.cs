@@ -32,34 +32,45 @@ namespace WarehouseSystem.Controls
             try
             {
                 string query = @"
-           SELECT 
+            SELECT 
                 p.ProductId,
                 p.ProductName,
                 p.Barcode,
                 p.ReferencePrice,
+                p.MinimumStock,
                 p.ProductImage,        
                 p.ImageFileName,       
                 p.CreatedDate,
+                
+                -- المخزون الحالي
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
                 AS CurrentStock,
+                
+                -- متوسط التكلفة
                 CASE 
-                    WHEN SUM(sm.Quantity) > 0 
-                    THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                    WHEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END) > 0 
+                    THEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity * ISNULL(sm.UnitCost, 0) ELSE 0 END) / 
+                         SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END)
                     ELSE 0 
                 END as AverageCost
-            FROM 
-                Products p
-            LEFT JOIN 
-                StockMovements sm ON p.ProductId = sm.ProductId
+                
+            FROM Products p
+            LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
+            
             GROUP BY 
-                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, 
-                p.ProductImage, p.ImageFileName, p.CreatedDate
-            ORDER BY 
-                p.ProductName";
+                p.ProductId, 
+                p.ProductName, 
+                p.Barcode, 
+                p.ReferencePrice, 
+                p.MinimumStock,
+                p.ProductImage, 
+                p.ImageFileName, 
+                p.CreatedDate
+                
+            ORDER BY p.ProductName";
 
                 DataTable dt = dbHelper.ExecuteQuery(query);
-
                 allProducts = new List<ProductViewModel>();
 
                 foreach (DataRow row in dt.Rows)
@@ -70,12 +81,13 @@ namespace WarehouseSystem.Controls
                         Barcode = row["Barcode"].ToString(),
                         ProductName = row["ProductName"].ToString(),
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
+                        MinimumStock = Convert.ToInt32(row["MinimumStock"]),  // ✅ إضافة
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
                         AverageCost = Convert.ToDecimal(row["AverageCost"]),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"])
                     };
 
-                    // ✅ تحميل الصورة
+                    // تحميل الصورة
                     if (row["ProductImage"] != DBNull.Value)
                     {
                         product.ProductImage = (byte[])row["ProductImage"];
@@ -92,9 +104,10 @@ namespace WarehouseSystem.Controls
             {
                 MessageBox.Show($"خطأ في تحميل المنتجات:\n{ex.Message}", "خطأ",
                     MessageBoxButton.OK, MessageBoxImage.Error);
-                return allProducts = null;
+                return allProducts = new List<ProductViewModel>();
             }
         }
+
 
         // ✅ عند النقر على الصورة
         private void ProductImage_Click(object sender, MouseButtonEventArgs e)
@@ -283,33 +296,53 @@ namespace WarehouseSystem.Controls
 
             try
             {
-                ExcelPackage.LicenseContext = LicenseContext.NonCommercial; // مهم لـ EPPlus
+                ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
 
                 using (var package = new ExcelPackage())
                 {
                     var ws = package.Workbook.Worksheets.Add(sheetName);
 
-                    // العناوين
+                    // ===== العناوين =====
                     ws.Cells[1, 1].Value = "الباركود";
                     ws.Cells[1, 2].Value = "اسم المنتج";
                     ws.Cells[1, 3].Value = "السعر";
                     ws.Cells[1, 4].Value = "الكمية المتاحة";
+                    ws.Cells[1, 5].Value = "صورة المنتج";
 
-                    // تعبئة البيانات
                     int row = 2;
+
                     foreach (var p in products)
                     {
                         ws.Cells[row, 1].Value = p.Barcode;
                         ws.Cells[row, 2].Value = p.ProductName;
                         ws.Cells[row, 3].Value = p.ReferencePrice;
                         ws.Cells[row, 4].Value = p.CurrentStock;
+
+                        // ✅ إضافة الصورة (إن وجدت)
+                        if (p.ProductImage != null && p.ProductImage.Length > 0)
+                        {
+                            using (var stream = new MemoryStream(p.ProductImage))
+                            {
+                                var picture = ws.Drawings.AddPicture($"img_{row}", System.Drawing.Image.FromStream(stream));
+
+                                // تحديد مكان الصورة داخل الشيت
+                                picture.SetPosition(row - 1, 0, 4, 0); // العمود الخامس (index يبدأ من 0)
+                                picture.SetSize(60, 60); // حجم الصورة
+                            }
+                        }
+
                         row++;
                     }
 
-                    // تنسيق الأعمدة
+                    // ===== تنسيق الأعمدة =====
                     ws.Cells.AutoFitColumns();
+                    ws.Row(1).Style.Font.Bold = true;
 
-                    // حفظ الملف
+                    // نخلي عمود الصورة أوسع قليلًا
+                    ws.Column(5).Width = 15;
+                    ws.Row(1).Height = 20;
+
+                    // ===== حفظ الملف =====
                     var saveDialog = new Microsoft.Win32.SaveFileDialog
                     {
                         Filter = "Excel Files|*.xlsx",
@@ -319,7 +352,7 @@ namespace WarehouseSystem.Controls
                     if (saveDialog.ShowDialog() == true)
                     {
                         File.WriteAllBytes(saveDialog.FileName, package.GetAsByteArray());
-                        MessageBox.Show("تم تصدير الملف بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show("✅ تم تصدير الملف بنجاح!", "نجاح", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
             }
@@ -638,28 +671,37 @@ namespace WarehouseSystem.Controls
             try
             {
                 string query = @"
-                 SELECT 
-                        p.ProductId,
-                        p.ProductName,
-                        p.Barcode,
-                        p.ReferencePrice,
-                        p.CreatedDate,
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
-                        AS CurrentStock,
-                           CASE 
-                               WHEN SUM(sm.Quantity) > 0 
-                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                               ELSE 0 
-                           END as AverageCost
-                    FROM 
-                        Products p
-                    LEFT JOIN 
-                        StockMovements sm ON p.ProductId = sm.ProductId
-                    GROUP BY 
-                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
-                    ORDER BY 
-                        p.ProductName";
+            SELECT 
+                p.ProductId,
+                p.ProductName,
+                p.Barcode,
+                p.ReferencePrice,
+                p.MinimumStock,
+                p.CreatedDate,
+                
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
+                AS CurrentStock,
+                
+                CASE 
+                    WHEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END) > 0 
+                    THEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity * ISNULL(sm.UnitCost, 0) ELSE 0 END) / 
+                         SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END)
+                    ELSE 0 
+                END as AverageCost
+                
+            FROM Products p
+            LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
+            
+            GROUP BY 
+                p.ProductId, 
+                p.ProductName, 
+                p.Barcode, 
+                p.ReferencePrice, 
+                p.MinimumStock,
+                p.CreatedDate
+                
+            ORDER BY p.ProductName";
 
                 var dt = _dbHelper.ExecuteQuery(query);
                 return ConvertDataTableToProducts(dt);
@@ -673,6 +715,7 @@ namespace WarehouseSystem.Controls
         /// <summary>
         /// البحث عن المنتجات بالاسم أو الباركود
         /// </summary>
+
         public List<Product> SearchProducts(string searchText)
         {
             try
@@ -681,33 +724,45 @@ namespace WarehouseSystem.Controls
                     return new List<Product>();
 
                 string query = @"
-                   SELECT 
-                        p.ProductId,
-                        p.ProductName,
-                        p.Barcode,
-                        p.ReferencePrice,
-                        p.CreatedDate,
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
-                        ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
-                        AS CurrentStock,
-                           CASE 
-                               WHEN SUM(sm.Quantity) > 0 
-                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                               ELSE 0 
-                           END as AverageCost
-                    FROM 
-                        Products p
-                    LEFT JOIN 
-                        StockMovements sm ON p.ProductId = sm.ProductId
-                    GROUP BY 
-                        p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
-                    ORDER BY 
-                        p.ProductName";
+            SELECT 
+                p.ProductId,
+                p.ProductName,
+                p.Barcode,
+                p.ReferencePrice,
+                p.MinimumStock,
+                p.CreatedDate,
+                
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
+                AS CurrentStock,
+                
+                CASE 
+                    WHEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END) > 0 
+                    THEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity * ISNULL(sm.UnitCost, 0) ELSE 0 END) / 
+                         SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END)
+                    ELSE 0 
+                END as AverageCost
+                
+            FROM Products p
+            LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
+            
+            WHERE p.ProductName LIKE @SearchText 
+               OR p.Barcode LIKE @SearchText
+            
+            GROUP BY 
+                p.ProductId, 
+                p.ProductName, 
+                p.Barcode, 
+                p.ReferencePrice, 
+                p.MinimumStock,
+                p.CreatedDate
+                
+            ORDER BY p.ProductName";
 
                 var parameters = new Dictionary<string, object>
-                {
-                    { "@SearchText", $"%{searchText}%" }
-                };
+        {
+            { "@SearchText", $"%{searchText}%" }
+        };
 
                 var dt = _dbHelper.ExecuteQuery(query, parameters);
                 return ConvertDataTableToProducts(dt);
@@ -717,7 +772,6 @@ namespace WarehouseSystem.Controls
                 throw new Exception($"خطأ في البحث عن المنتجات: {ex.Message}");
             }
         }
-
         /// <summary>
         /// الحصول على منتج بالباركود
         /// </summary>
@@ -767,11 +821,7 @@ namespace WarehouseSystem.Controls
             }
         }
 
-        /// <summary>
-        /// الحصول على منتج بالمعرف
-        /// </summary>
-
-
+  
         /// <summary>
         /// إضافة منتج جديد
         /// </summary>
@@ -930,18 +980,18 @@ namespace WarehouseSystem.Controls
     }
 
 
-    // فئة مساعدة لعرض البيانات
     public class ProductViewModel
     {
         public int ProductId { get; set; }
         public string Barcode { get; set; }
         public string ProductName { get; set; }
         public decimal ReferencePrice { get; set; }
+        public int MinimumStock { get; set; }      // ✅ إضافة
         public int CurrentStock { get; set; }
         public decimal AverageCost { get; set; }
         public DateTime CreatedDate { get; set; }
 
-        // ✅ إضافة خصائص الصورة
+        // خصائص الصورة
         private byte[] _productImage;
         private BitmapImage _imageSource;
 
@@ -979,7 +1029,7 @@ namespace WarehouseSystem.Controls
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
                     bitmap.StreamSource = ms;
-                    bitmap.DecodePixelWidth = 60; // ✅ تحسين الأداء
+                    bitmap.DecodePixelWidth = 60;
                     bitmap.EndInit();
                     bitmap.Freeze();
                     _imageSource = bitmap;

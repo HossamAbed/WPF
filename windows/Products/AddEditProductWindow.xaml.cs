@@ -176,19 +176,34 @@ namespace WarehouseSystem.Windows
             try
             {
                 string query = @"
-                    SELECT p.*, 
-                           ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
-                           ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) AS CurrentStock,
-                           CASE 
-                               WHEN SUM(sm.Quantity) > 0 
-                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                               ELSE 0 
-                           END as AverageCost
-                    FROM Products p
-                    LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
-                    WHERE p.ProductId = @ProductId
-                    GROUP BY p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, 
-                             p.ProductImage, p.ImageFileName, p.CreatedDate";
+                      SELECT 
+                          p.ProductId,
+                          p.ProductName,
+                          p.Barcode,
+                          p.ReferencePrice,
+                          p.MinimumStock,
+                          p.ProductImage,
+                          p.ImageFileName,
+                          p.CreatedDate,
+                          ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                          ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) AS CurrentStock,
+                          CASE 
+                              WHEN SUM(sm.Quantity) > 0 
+                              THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                              ELSE 0 
+                          END as AverageCost
+                      FROM Products p
+                      LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
+                      WHERE p.ProductId = @ProductId
+                      GROUP BY 
+                          p.ProductId, 
+                          p.ProductName, 
+                          p.Barcode, 
+                          p.ReferencePrice, 
+                          p.MinimumStock,
+                          p.ProductImage, 
+                          p.ImageFileName, 
+                          p.CreatedDate";
 
                 var parameters = new Dictionary<string, object>
                 {
@@ -509,6 +524,77 @@ namespace WarehouseSystem.Windows
             }
         }
 
+        //private void ImportProductsFromExcel(string filePath)
+        //{
+        //    try
+        //    {
+        //        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        //        using (var package = new ExcelPackage(new FileInfo(filePath)))
+        //        {
+        //            ExcelWorksheet worksheet = package.Workbook.Worksheets[0];
+        //            int rowCount = worksheet.Dimension.Rows;
+
+        //            int addedCount = 0;
+        //            List<string> skippedRows = new();
+
+        //            for (int row = 2; row <= rowCount; row++)
+        //            {
+        //                string barcode = worksheet.Cells[row, 1].Text?.Trim();
+        //                string name = worksheet.Cells[row, 2].Text?.Trim();
+        //                string referencePriceText = worksheet.Cells[row, 3].Text?.Trim();
+
+        //                if (string.IsNullOrWhiteSpace(barcode) || string.IsNullOrWhiteSpace(name) ||
+        //                    string.IsNullOrWhiteSpace(referencePriceText))
+        //                {
+        //                    skippedRows.Add($"الصف {row} - بيانات ناقصة");
+        //                    continue;
+        //                }
+
+        //                if (!decimal.TryParse(referencePriceText, out decimal referencePrice))
+        //                {
+        //                    skippedRows.Add($"الصف {row} - السعر غير صحيح: {referencePriceText}");
+        //                    continue;
+        //                }
+
+        //                if (IsBarcodeExists(barcode))
+        //                {
+        //                    skippedRows.Add($"الصف {row} - الباركود مكرر: {barcode}");
+        //                    continue;
+        //                }
+
+        //                string query = @"
+        //                    INSERT INTO Products (Barcode, ProductName, ReferencePrice, CreatedDate)
+        //                    VALUES (@Barcode, @ProductName, @ReferencePrice, @CreatedDate)";
+
+        //                var parameters = new Dictionary<string, object>
+        //                {
+        //                    { "@Barcode", barcode },
+        //                    { "@ProductName", name },
+        //                    { "@ReferencePrice", referencePrice },
+        //                    { "@CreatedDate", DateTime.Now }
+        //                };
+
+        //                int rows = dbHelper.ExecuteNonQuery(query, parameters);
+        //                if (rows > 0)
+        //                    addedCount++;
+        //            }
+
+        //            string message = $"✅ تم استيراد {addedCount} منتج بنجاح.";
+        //            if (skippedRows.Count > 0)
+        //            {
+        //                message += "\n\n⚠️ المنتجات المتخطاة:\n" + string.Join("\n", skippedRows);
+        //            }
+
+        //            MessageBox.Show(message, "نتيجة الاستيراد", MessageBoxButton.OK, MessageBoxImage.Information);
+        //        }
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        MessageBox.Show("فشل في استيراد البيانات من Excel:\n" + ex.Message, "خطأ",
+        //                      MessageBoxButton.OK, MessageBoxImage.Error);
+        //    }
+        //}
         private void ImportProductsFromExcel(string filePath)
         {
             try
@@ -522,6 +608,23 @@ namespace WarehouseSystem.Windows
 
                     int addedCount = 0;
                     List<string> skippedRows = new();
+
+                    // نحضّر قاموس لتخزين الصور حسب الصف
+                    var imageMap = new Dictionary<int, byte[]>();
+
+                    // 🖼️ نقرأ كل الصور من الشيت ونربطها بالصف الذي تنتمي إليه
+                    foreach (var drawing in worksheet.Drawings)
+                    {
+                        if (drawing is OfficeOpenXml.Drawing.ExcelPicture picture)
+                        {
+                            int row = picture.From.Row + 1; // الصف الفعلي (EPPlus صفرّي)
+                            using (var ms = new MemoryStream())
+                            {
+                                picture.Image.Save(ms, picture.Image.RawFormat);
+                                imageMap[row] = ms.ToArray();
+                            }
+                        }
+                    }
 
                     for (int row = 2; row <= rowCount; row++)
                     {
@@ -547,18 +650,21 @@ namespace WarehouseSystem.Windows
                             skippedRows.Add($"الصف {row} - الباركود مكرر: {barcode}");
                             continue;
                         }
+                   
+                            byte[]? imageBytes = imageMap.ContainsKey(row) ? imageMap[row] : null;
 
                         string query = @"
-                            INSERT INTO Products (Barcode, ProductName, ReferencePrice, CreatedDate)
-                            VALUES (@Barcode, @ProductName, @ReferencePrice, @CreatedDate)";
+                    INSERT INTO Products (Barcode, ProductName, ReferencePrice, CreatedDate, ProductImage)
+                    VALUES (@Barcode, @ProductName, @ReferencePrice, @CreatedDate, @ProductImage)";
 
                         var parameters = new Dictionary<string, object>
-                        {
-                            { "@Barcode", barcode },
-                            { "@ProductName", name },
-                            { "@ReferencePrice", referencePrice },
-                            { "@CreatedDate", DateTime.Now }
-                        };
+                {
+                    { "@Barcode", barcode },
+                    { "@ProductName", name },
+                    { "@ReferencePrice", referencePrice },
+                    { "@CreatedDate", DateTime.Now },
+                    { "@ProductImage", imageBytes ?? (object)DBNull.Value }
+                };
 
                         int rows = dbHelper.ExecuteNonQuery(query, parameters);
                         if (rows > 0)
