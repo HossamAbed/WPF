@@ -17,9 +17,9 @@ namespace WarehouseSystem.Windows
         private int? productId;
         private bool isEditMode;
 
-        // ✅ متغيرات الصورة
-        private byte[] _productImageBytes;
-        private string _imageFileName;
+        // ✅ تغيير من byte[] إلى string
+        private string _tempImagePath; // مسار مؤقت للصورة الجديدة
+        private string _currentImagePath; // المسار الحالي في قاعدة البيانات
 
         // Constructor للإضافة
         public AddEditProductWindow()
@@ -81,23 +81,21 @@ namespace WarehouseSystem.Windows
             {
                 try
                 {
-                    // قراءة الصورة
-                    _productImageBytes = File.ReadAllBytes(openDialog.FileName);
-                    _imageFileName = Path.GetFileName(openDialog.FileName);
-
                     // التحقق من حجم الصورة (حد أقصى 2MB)
-                    if (_productImageBytes.Length > 2 * 1024 * 1024)
+                    var fileInfo = new FileInfo(openDialog.FileName);
+                    if (fileInfo.Length > 4 * 1024 * 1024)
                     {
                         MessageBox.Show("حجم الصورة كبير جداً! الحد الأقصى 2MB",
                                       "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        _productImageBytes = null;
-                        _imageFileName = null;
                         return;
                     }
 
+                    // حفظ المسار المؤقت
+                    _tempImagePath = openDialog.FileName;
+
                     // عرض الصورة
-                    DisplayImage(_productImageBytes);
-                    txtImageFileName.Text = _imageFileName;
+                    DisplayImageFromPath(_tempImagePath);
+                    txtImageFileName.Text = Path.GetFileName(_tempImagePath);
                     txtNoImageIcon.Visibility = Visibility.Collapsed;
                 }
                 catch (Exception ex)
@@ -105,6 +103,30 @@ namespace WarehouseSystem.Windows
                     MessageBox.Show($"خطأ في قراءة الصورة:\n{ex.Message}",
                                   "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+            }
+        }
+        private void DisplayImageFromPath(string imagePath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(imagePath) || !File.Exists(imagePath))
+                {
+                    imgProduct.Source = null;
+                    return;
+                }
+
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                imgProduct.Source = bitmap;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة:\n{ex.Message}",
+                              "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -118,54 +140,13 @@ namespace WarehouseSystem.Windows
 
             if (result == MessageBoxResult.Yes)
             {
-                _productImageBytes = null;
-                _imageFileName = null;
+                _tempImagePath = null;
                 imgProduct.Source = null;
                 txtImageFileName.Text = "لا توجد صورة";
                 txtNoImageIcon.Visibility = Visibility.Visible;
             }
         }
 
-        // ✅ عرض الصورة في نافذة منفصلة
-        private void BtnViewImage_Click(object sender, RoutedEventArgs e)
-        {
-            if (_productImageBytes == null || _productImageBytes.Length == 0)
-            {
-                MessageBox.Show("لا توجد صورة لعرضها", "تنبيه",
-                              MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var productName = string.IsNullOrEmpty(txtProductName.Text)
-                ? "المنتج"
-                : txtProductName.Text;
-
-            var viewer = new ImageViewerWindow(_productImageBytes, productName);
-            viewer.ShowDialog();
-        }
-
-        // ✅ عرض الصورة في الـ Image Control
-        private void DisplayImage(byte[] imageBytes)
-        {
-            try
-            {
-                using (var ms = new MemoryStream(imageBytes))
-                {
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = ms;
-                    bitmap.EndInit();
-                    bitmap.Freeze();
-                    imgProduct.Source = bitmap;
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"خطأ في عرض الصورة:\n{ex.Message}",
-                              "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
 
         #endregion
 
@@ -176,39 +157,32 @@ namespace WarehouseSystem.Windows
             try
             {
                 string query = @"
-                      SELECT 
-                          p.ProductId,
-                          p.ProductName,
-                          p.Barcode,
-                          p.ReferencePrice,
-                          p.MinimumStock,
-                          p.ProductImage,
-                          p.ImageFileName,
-                          p.CreatedDate,
-                          ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
-                          ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) AS CurrentStock,
-                          CASE 
-                              WHEN SUM(sm.Quantity) > 0 
-                              THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                              ELSE 0 
-                          END as AverageCost
-                      FROM Products p
-                      LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
-                      WHERE p.ProductId = @ProductId
-                      GROUP BY 
-                          p.ProductId, 
-                          p.ProductName, 
-                          p.Barcode, 
-                          p.ReferencePrice, 
-                          p.MinimumStock,
-                          p.ProductImage, 
-                          p.ImageFileName, 
-                          p.CreatedDate";
+                SELECT 
+                    p.ProductId,
+                    p.ProductName,
+                    p.Barcode,
+                    p.ReferencePrice,
+                    p.MinimumStock,
+                    p.ImagePath,
+                    p.CreatedDate,
+                    ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
+                    ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) AS CurrentStock,
+                    CASE 
+                        WHEN SUM(sm.Quantity) > 0 
+                        THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
+                        ELSE 0 
+                    END as AverageCost
+                FROM Products p
+                LEFT JOIN StockMovements sm ON p.ProductId = sm.ProductId
+                WHERE p.ProductId = @ProductId
+                GROUP BY 
+                    p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, 
+                    p.MinimumStock, p.ImagePath, p.CreatedDate";
 
                 var parameters = new Dictionary<string, object>
-                {
-                    { "@ProductId", productId }
-                };
+            {
+                { "@ProductId", productId }
+            };
 
                 DataTable dt = dbHelper.ExecuteQuery(query, parameters);
 
@@ -220,14 +194,25 @@ namespace WarehouseSystem.Windows
                     txtProductName.Text = row["ProductName"].ToString();
                     txtReferencePrice.Text = Convert.ToDecimal(row["ReferencePrice"]).ToString("F2");
 
-                    // ✅ تحميل الصورة
-                    if (row["ProductImage"] != DBNull.Value)
+                    // ✅ تحميل الصورة من المسار
+                    _currentImagePath = row["ImagePath"]?.ToString();
+
+                    if (!string.IsNullOrEmpty(_currentImagePath))
                     {
-                        _productImageBytes = (byte[])row["ProductImage"];
-                        _imageFileName = row["ImageFileName"].ToString();
-                        DisplayImage(_productImageBytes);
-                        txtImageFileName.Text = _imageFileName;
-                        txtNoImageIcon.Visibility = Visibility.Collapsed;
+                        string imagesFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProductImages");
+                        string fullPath = Path.Combine(imagesFolder, _currentImagePath);
+
+                        if (File.Exists(fullPath))
+                        {
+                            DisplayImageFromPath(fullPath);
+                            txtImageFileName.Text = _currentImagePath;
+                            txtNoImageIcon.Visibility = Visibility.Collapsed;
+                        }
+                        else
+                        {
+                            txtImageFileName.Text = "الصورة غير موجودة";
+                            txtNoImageIcon.Visibility = Visibility.Visible;
+                        }
                     }
                     else
                     {
@@ -238,16 +223,6 @@ namespace WarehouseSystem.Windows
                     lblCurrentStock.Text = row["CurrentStock"].ToString();
                     lblAverageCost.Text = Convert.ToDecimal(row["AverageCost"]).ToString("F2") + " ج.م";
                     lblCreatedDate.Text = Convert.ToDateTime(row["CreatedDate"]).ToString("yyyy/MM/dd HH:mm");
-
-                    // اقتراح تحديث السعر المرجعي
-                    decimal averageCost = Convert.ToDecimal(row["AverageCost"]);
-                    decimal referencePrice = Convert.ToDecimal(row["ReferencePrice"]);
-
-                    if (averageCost > 0 && Math.Abs(averageCost - referencePrice) > 0.1m)
-                    {
-                        chkUpdateReferencePrice.IsChecked = true;
-                        chkUpdateReferencePrice.Content = $"تحديث السعر المرجعي إلى {averageCost:F2} ج.م (متوسط سعر الشراء)";
-                    }
                 }
             }
             catch (Exception ex)
@@ -257,7 +232,6 @@ namespace WarehouseSystem.Windows
                 this.Close();
             }
         }
-
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             if (ValidateInput())
@@ -283,21 +257,35 @@ namespace WarehouseSystem.Windows
 
         private void AddProduct()
         {
+            string imagePath = null;
+
+            // ✅ حفظ الصورة إذا تم اختيارها
+            if (!string.IsNullOrEmpty(_tempImagePath) && File.Exists(_tempImagePath))
+            {
+                try
+                {
+                    byte[] imageBytes = File.ReadAllBytes(_tempImagePath);
+                    imagePath = DatabaseHelper.SaveProductImage(imageBytes, txtBarcode.Text.Trim());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"خطأ في حفظ الصورة: {ex.Message}", "خطأ",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
             string query = @"
-                INSERT INTO Products (Barcode, ProductName, ReferencePrice, 
-                                    ProductImage, ImageFileName, CreatedDate)
-                VALUES (@Barcode, @ProductName, @ReferencePrice, 
-                        @ProductImage, @ImageFileName, @CreatedDate)";
+            INSERT INTO Products (Barcode, ProductName, ReferencePrice, ImagePath, CreatedDate)
+            VALUES (@Barcode, @ProductName, @ReferencePrice, @ImagePath, @CreatedDate)";
 
             var parameters = new Dictionary<string, object>
-            {
-                { "@Barcode", txtBarcode.Text.Trim() },
-                { "@ProductName", txtProductName.Text.Trim() },
-                { "@ReferencePrice", decimal.Parse(txtReferencePrice.Text) },
-                { "@ProductImage", _productImageBytes ?? (object)DBNull.Value },
-                { "@ImageFileName", _imageFileName ?? (object)DBNull.Value },
-                { "@CreatedDate", DateTime.Now }
-            };
+        {
+            { "@Barcode", txtBarcode.Text.Trim() },
+            { "@ProductName", txtProductName.Text.Trim() },
+            { "@ReferencePrice", decimal.Parse(txtReferencePrice.Text) },
+            { "@ImagePath", imagePath ?? (object)DBNull.Value },
+            { "@CreatedDate", DateTime.Now }
+        };
 
             int rowsAffected = dbHelper.ExecuteNonQuery(query, parameters);
 
@@ -306,72 +294,62 @@ namespace WarehouseSystem.Windows
                 MessageBox.Show("تم إضافة المنتج بنجاح!", "نجحت العملية",
                     MessageBoxButton.OK, MessageBoxImage.Information);
 
-                // مسح الحقول للإضافة التالية
+                // مسح الحقول
                 txtBarcode.Clear();
                 txtProductName.Clear();
                 txtReferencePrice.Clear();
-                _productImageBytes = null;
-                _imageFileName = null;
+                _tempImagePath = null;
+                _currentImagePath = null;
                 imgProduct.Source = null;
                 txtImageFileName.Text = "لا توجد صورة";
                 txtNoImageIcon.Visibility = Visibility.Visible;
 
                 txtBarcode.Focus();
             }
-            else
-            {
-                MessageBox.Show("فشل في إضافة المنتج!", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         private void UpdateProduct()
         {
-            decimal newReferencePrice = decimal.Parse(txtReferencePrice.Text);
+            string imagePath = _currentImagePath;
 
-            // إذا كان المستخدم اختار تحديث السعر بناءً على متوسط التكلفة
-            if (chkUpdateReferencePrice.IsChecked == true)
+            // ✅ إذا تم اختيار صورة جديدة
+            if (!string.IsNullOrEmpty(_tempImagePath) && File.Exists(_tempImagePath))
             {
-                string avgQuery = @"
-                    SELECT 
-                        CASE 
-                            WHEN SUM(sm.Quantity) > 0 
-                            THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                            ELSE 0 
-                        END as AverageCost
-                    FROM StockMovements sm 
-                    WHERE sm.ProductId = @ProductId AND sm.RemainingQuantity > 0";
-
-                var avgParams = new Dictionary<string, object>
+                try
                 {
-                    { "@ProductId", productId }
-                };
+                    // حذف الصورة القديمة
+                    if (!string.IsNullOrEmpty(_currentImagePath))
+                    {
+                        DatabaseHelper.DeleteProductImage(_currentImagePath);
+                    }
 
-                object avgResult = dbHelper.ExecuteScalar(avgQuery, avgParams);
-                if (avgResult != null && avgResult != DBNull.Value)
+                    // حفظ الصورة الجديدة
+                    byte[] imageBytes = File.ReadAllBytes(_tempImagePath);
+                    imagePath = DatabaseHelper.SaveProductImage(imageBytes, txtBarcode.Text.Trim());
+                }
+                catch (Exception ex)
                 {
-                    newReferencePrice = Convert.ToDecimal(avgResult);
+                    MessageBox.Show($"خطأ في تحديث الصورة: {ex.Message}", "خطأ",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
 
             string query = @"
-                UPDATE Products 
-                SET Barcode = @Barcode, 
-                    ProductName = @ProductName, 
-                    ReferencePrice = @ReferencePrice,
-                    ProductImage = @ProductImage,
-                    ImageFileName = @ImageFileName
-                WHERE ProductId = @ProductId";
+            UPDATE Products 
+            SET Barcode = @Barcode, 
+                ProductName = @ProductName, 
+                ReferencePrice = @ReferencePrice,
+                ImagePath = @ImagePath
+            WHERE ProductId = @ProductId";
 
             var parameters = new Dictionary<string, object>
-            {
-                { "@Barcode", txtBarcode.Text.Trim() },
-                { "@ProductName", txtProductName.Text.Trim() },
-                { "@ReferencePrice", newReferencePrice },
-                { "@ProductImage", _productImageBytes ?? (object)DBNull.Value },
-                { "@ImageFileName", _imageFileName ?? (object)DBNull.Value },
-                { "@ProductId", productId }
-            };
+        {
+            { "@Barcode", txtBarcode.Text.Trim() },
+            { "@ProductName", txtProductName.Text.Trim() },
+            { "@ReferencePrice", decimal.Parse(txtReferencePrice.Text) },
+            { "@ImagePath", imagePath ?? (object)DBNull.Value },
+            { "@ProductId", productId }
+        };
 
             int rowsAffected = dbHelper.ExecuteNonQuery(query, parameters);
 
@@ -382,12 +360,49 @@ namespace WarehouseSystem.Windows
                 this.DialogResult = true;
                 this.Close();
             }
-            else
+        }
+        private void BtnViewImage_Click(object sender, RoutedEventArgs e)
+        {
+            try
             {
-                MessageBox.Show("فشل في تحديث المنتج!", "خطأ",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                if (!string.IsNullOrEmpty(_tempImagePath) && File.Exists(_tempImagePath))
+                {
+                    // عرض الصورة المؤقتة
+                    byte[] imageBytes = File.ReadAllBytes(_tempImagePath);
+                    var viewer = new ImageViewerWindow("imageBytes", txtProductName?.Text ?? "المنتج");
+                    viewer.ShowDialog();
+                }
+                else if (!string.IsNullOrEmpty(_currentImagePath))
+                {
+                    // عرض الصورة الحالية من قاعدة البيانات
+                    string imagesFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProductImages");
+                    string fullPath = Path.Combine(imagesFolder, _currentImagePath);
+
+                    if (File.Exists(fullPath))
+                    {
+                        byte[] imageBytes = File.ReadAllBytes(fullPath);
+                        var viewer = new ImageViewerWindow("imageBytes", txtProductName?.Text ?? "المنتج");
+                        viewer.ShowDialog();
+                    }
+                    else
+                    {
+                        MessageBox.Show("ملف الصورة غير موجود", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("لا توجد صورة لعرضها", "تنبيه",
+                                   MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة: {ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
+
 
         #endregion
 
@@ -524,77 +539,6 @@ namespace WarehouseSystem.Windows
             }
         }
 
-        //private void ImportProductsFromExcel(string filePath)
-        //{
-        //    try
-        //    {
-        //        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
-
-        //        using (var package = new ExcelPackage(new FileInfo(filePath)))
-        //        {
-        //            ExcelWorksheet worksheet = package.Workbook.Worksheets[0];
-        //            int rowCount = worksheet.Dimension.Rows;
-
-        //            int addedCount = 0;
-        //            List<string> skippedRows = new();
-
-        //            for (int row = 2; row <= rowCount; row++)
-        //            {
-        //                string barcode = worksheet.Cells[row, 1].Text?.Trim();
-        //                string name = worksheet.Cells[row, 2].Text?.Trim();
-        //                string referencePriceText = worksheet.Cells[row, 3].Text?.Trim();
-
-        //                if (string.IsNullOrWhiteSpace(barcode) || string.IsNullOrWhiteSpace(name) ||
-        //                    string.IsNullOrWhiteSpace(referencePriceText))
-        //                {
-        //                    skippedRows.Add($"الصف {row} - بيانات ناقصة");
-        //                    continue;
-        //                }
-
-        //                if (!decimal.TryParse(referencePriceText, out decimal referencePrice))
-        //                {
-        //                    skippedRows.Add($"الصف {row} - السعر غير صحيح: {referencePriceText}");
-        //                    continue;
-        //                }
-
-        //                if (IsBarcodeExists(barcode))
-        //                {
-        //                    skippedRows.Add($"الصف {row} - الباركود مكرر: {barcode}");
-        //                    continue;
-        //                }
-
-        //                string query = @"
-        //                    INSERT INTO Products (Barcode, ProductName, ReferencePrice, CreatedDate)
-        //                    VALUES (@Barcode, @ProductName, @ReferencePrice, @CreatedDate)";
-
-        //                var parameters = new Dictionary<string, object>
-        //                {
-        //                    { "@Barcode", barcode },
-        //                    { "@ProductName", name },
-        //                    { "@ReferencePrice", referencePrice },
-        //                    { "@CreatedDate", DateTime.Now }
-        //                };
-
-        //                int rows = dbHelper.ExecuteNonQuery(query, parameters);
-        //                if (rows > 0)
-        //                    addedCount++;
-        //            }
-
-        //            string message = $"✅ تم استيراد {addedCount} منتج بنجاح.";
-        //            if (skippedRows.Count > 0)
-        //            {
-        //                message += "\n\n⚠️ المنتجات المتخطاة:\n" + string.Join("\n", skippedRows);
-        //            }
-
-        //            MessageBox.Show(message, "نتيجة الاستيراد", MessageBoxButton.OK, MessageBoxImage.Information);
-        //        }
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        MessageBox.Show("فشل في استيراد البيانات من Excel:\n" + ex.Message, "خطأ",
-        //                      MessageBoxButton.OK, MessageBoxImage.Error);
-        //    }
-        //}
         private void ImportProductsFromExcel(string filePath)
         {
             try

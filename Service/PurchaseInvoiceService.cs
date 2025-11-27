@@ -51,16 +51,16 @@ namespace WarehouseSystem.Services
             pid.TotalPrice,
             p.ProductName, 
             p.Barcode,
-            p.ProductImage -- ✅ إضافة الصورة
+            p.ImagePath -- ✅ تغيير من ProductImage
         FROM PurchaseInvoiceDetails pid
         INNER JOIN Products p ON pid.ProductId = p.ProductId
         WHERE pid.InvoiceId = @InvoiceId
         ORDER BY pid.DetailId";
 
             var parameters = new Dictionary<string, object>
-    {
-        { "@InvoiceId", invoiceId }
-    };
+                {
+             { "@InvoiceId", invoiceId }
+               };
 
             var dt = _dbHelper.ExecuteQuery(query, parameters);
             return ConvertDataTableToPurchaseDetailsWithImages(dt);
@@ -85,12 +85,13 @@ namespace WarehouseSystem.Services
                     Quantity = Convert.ToInt32(row["Quantity"]),
                     UnitPrice = Convert.ToDecimal(row["UnitPrice"]),
                     TotalPrice = Convert.ToDecimal(row["TotalPrice"]),
-                    ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
+                    ImagePath = row["ImagePath"] is DBNull ? null : row["ImagePath"].ToString() // ✅
                 });
             }
 
             return details;
         }
+
         /// <summary>
         /// الحصول على فاتورة شراء محددة
         /// </summary>
@@ -458,35 +459,201 @@ namespace WarehouseSystem.Services
 
         #endregion
 
-        public  List<PurchaseInvoiceDetail> ReadPurchaseInvoiceDetailsFromExcel(string filePath)
+        public List<PurchaseInvoiceDetail> ReadPurchaseInvoiceDetailsFromExcel(string filePath)
         {
             var details = new List<PurchaseInvoiceDetail>();
-
             ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
-            using (var package = new ExcelPackage(new FileInfo(filePath)))
+
+            try
             {
-                var worksheet = package.Workbook.Worksheets[0];
-                int rowCount = worksheet.Dimension.Rows;
-
-                for (int row = 2; row <= rowCount; row++) // Assuming headers in row 1
+                using (var package = new ExcelPackage(new FileInfo(filePath)))
                 {
-                    string barcode = worksheet.Cells[row, 1].Text?.Trim();
-                    if (string.IsNullOrEmpty(barcode)) continue;
+                    var worksheet = package.Workbook.Worksheets[0];
+                    int rowCount = worksheet.Dimension?.Rows ?? 0;
 
-                    int quantity = int.Parse(worksheet.Cells[row, 2].Text);
-                    decimal unitPrice = decimal.Parse(worksheet.Cells[row, 3].Text);
-
-                    details.Add(new PurchaseInvoiceDetail
+                    if (rowCount == 0)
                     {
-                        Barcode = barcode,
-                        Quantity = quantity,
-                        UnitPrice = unitPrice
-                    });
+                        throw new Exception("الملف فارغ");
+                    }
+
+                    // البحث عن صف العناوين
+                    int headerRow = FindHeaderRow(worksheet, rowCount);
+
+                    if (headerRow == -1)
+                    {
+                        throw new Exception("لم يتم العثور على عناوين الأعمدة في الملف");
+                    }
+
+                    // تحديد مواقع الأعمدة
+                    var columnMapping = GetColumnMapping(worksheet, headerRow);
+
+                    if (!columnMapping.ContainsKey("barcode") || !columnMapping.ContainsKey("quantity"))
+                    {
+                        throw new Exception("يجب أن يحتوي الملف على عمود الباركود والكمية على الأقل");
+                    }
+
+                    // قراءة البيانات
+                    for (int row = headerRow + 1; row <= rowCount; row++)
+                    {
+                        try
+                        {
+                            string barcode = GetCellValue(worksheet, row, columnMapping["barcode"]);
+
+                            if (string.IsNullOrWhiteSpace(barcode) ||
+                                barcode.Contains("إجمالي") ||
+                                barcode.Contains("الإجمالي"))
+                            {
+                                continue;
+                            }
+
+                            int quantity = 0;
+                            if (columnMapping.ContainsKey("quantity"))
+                            {
+                                string quantityText = GetCellValue(worksheet, row, columnMapping["quantity"]);
+                                if (!int.TryParse(quantityText, out quantity) || quantity <= 0)
+                                {
+                                    continue;
+                                }
+                            }
+
+                            decimal unitPrice = 0;
+                            if (columnMapping.ContainsKey("price"))
+                            {
+                                string priceText = GetCellValue(worksheet, row, columnMapping["price"]);
+                                decimal.TryParse(priceText, out unitPrice);
+                            }
+
+                            string productName = null;
+                            if (columnMapping.ContainsKey("product"))
+                            {
+                                productName = GetCellValue(worksheet, row, columnMapping["product"]);
+                            }
+
+                            details.Add(new PurchaseInvoiceDetail
+                            {
+                                Barcode = barcode,
+                                ProductName = productName,
+                                Quantity = quantity,
+                                UnitPrice = unitPrice
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"خطأ في قراءة الصف {row}: {ex.Message}");
+                            continue;
+                        }
+                    }
+                }
+
+                return details;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"خطأ في قراءة ملف Excel: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// البحث عن صف العناوين في الملف
+        /// </summary>
+        private int FindHeaderRow(ExcelWorksheet worksheet, int maxRows)
+        {
+            // الكلمات المفتاحية للبحث عن صف العناوين
+            string[] headerKeywords = { "الباركود", "باركود", "barcode", "المنتج", "منتج", "product",
+                                       "الكمية", "كمية", "quantity", "السعر", "سعر", "price" };
+
+            for (int row = 1; row <= Math.Min(maxRows, 15); row++)
+            {
+                int matchCount = 0;
+
+                for (int col = 1; col <= Math.Min(worksheet.Dimension?.Columns ?? 0, 10); col++)
+                {
+                    string cellValue = worksheet.Cells[row, col].Text?.Trim().ToLower() ?? "";
+
+                    foreach (var keyword in headerKeywords)
+                    {
+                        if (cellValue.Contains(keyword.ToLower()))
+                        {
+                            matchCount++;
+                            break;
+                        }
+                    }
+                }
+
+                // إذا وجدنا على الأقل 2 من الكلمات المفتاحية، هذا هو صف العناوين
+                if (matchCount >= 2)
+                {
+                    return row;
                 }
             }
 
-            return details;
+            return -1; // لم يتم العثور على العناوين
         }
+
+        /// <summary>
+        /// تحديد مواقع الأعمدة بناءً على العناوين
+        /// </summary>
+        private Dictionary<string, int> GetColumnMapping(ExcelWorksheet worksheet, int headerRow)
+        {
+            var mapping = new Dictionary<string, int>();
+            int columnCount = worksheet.Dimension?.Columns ?? 0;
+
+            for (int col = 1; col <= columnCount; col++)
+            {
+                string header = worksheet.Cells[headerRow, col].Text?.Trim().ToLower() ?? "";
+
+                if (string.IsNullOrWhiteSpace(header))
+                    continue;
+
+                // تحديد نوع العمود
+                if (header.Contains("باركود") || header.Contains("barcode") || header.Contains("كود"))
+                {
+                    mapping["barcode"] = col;
+                }
+                else if (header.Contains("منتج") || header.Contains("product") || header.Contains("الصنف") || header.Contains("اسم"))
+                {
+                    mapping["product"] = col;
+                }
+                else if (header.Contains("كمية") || header.Contains("quantity") || header.Contains("عدد"))
+                {
+                    mapping["quantity"] = col;
+                }
+                else if (header.Contains("سعر") && !header.Contains("إجمالي") && !header.Contains("total"))
+                {
+                    mapping["price"] = col;
+                }
+                else if (header.Contains("إجمالي") || header.Contains("total"))
+                {
+                    mapping["total"] = col;
+                }
+            }
+
+            return mapping;
+        }
+
+        /// <summary>
+        /// قراءة قيمة الخلية بشكل آمن
+        /// </summary>
+        private string GetCellValue(ExcelWorksheet worksheet, int row, int col)
+        {
+            try
+            {
+                var cell = worksheet.Cells[row, col];
+
+                // التعامل مع أنواع البيانات المختلفة
+                if (cell.Value != null)
+                {
+                    return cell.Value.ToString().Trim();
+                }
+
+                return cell.Text?.Trim() ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
 
 
         public List<ProductViewModelInPurchase> LoadProducts()
@@ -495,27 +662,22 @@ namespace WarehouseSystem.Services
             try
             {
                 string query = @"
-           SELECT 
+            SELECT 
                 p.ProductId,
                 p.ProductName,
                 p.Barcode,
                 p.ReferencePrice,
                 p.CreatedDate,
-                p.ProductImage, -- ✅ إضافة الصورة
+                p.ImagePath, -- ✅ تغيير من ProductImage
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
-                AS CurrentStock,
-                   CASE 
-                       WHEN SUM(sm.Quantity) > 0 
-                       THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                       ELSE 0 
-                   END as AverageCost
+                AS CurrentStock
             FROM 
                 Products p
             LEFT JOIN 
                 StockMovements sm ON p.ProductId = sm.ProductId
             GROUP BY 
-                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate, p.ProductImage
+                p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate, p.ImagePath
             ORDER BY 
                 p.ProductName";
 
@@ -530,9 +692,8 @@ namespace WarehouseSystem.Services
                         ProductName = row["ProductName"].ToString(),
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
-                        //AverageCost = Convert.ToDecimal(row["AverageCost"]),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"]),
-                        ProductImage = row["ProductImage"] is DBNull ? null : (byte[])row["ProductImage"] // ✅
+                        ImagePath = row["ImagePath"] is DBNull ? null : row["ImagePath"].ToString() // ✅
                     });
                 }
 
@@ -545,6 +706,7 @@ namespace WarehouseSystem.Services
                 return allProducts;
             }
         }
+
         public class ProductViewModelInPurchase
         {
             public int ProductId { get; set; }
@@ -555,16 +717,16 @@ namespace WarehouseSystem.Services
             public int CurrentStock { get; set; }
             public DateTime CreatedDate { get; set; }
 
-            // ✅ إضافة الصورة
-            private byte[] _productImage;
+            // ✅ تغيير من byte[] إلى string
+            private string _imagePath;
             private BitmapImage _imageSource;
 
-            public byte[] ProductImage
+            public string ImagePath
             {
-                get => _productImage;
+                get => _imagePath;
                 set
                 {
-                    _productImage = value;
+                    _imagePath = value;
                     LoadImageSource();
                 }
             }
@@ -575,11 +737,11 @@ namespace WarehouseSystem.Services
                 private set => _imageSource = value;
             }
 
-            public bool HasImage => _productImage != null && _productImage.Length > 0;
+            public bool HasImage => !string.IsNullOrEmpty(_imagePath);
 
             private void LoadImageSource()
             {
-                if (_productImage == null || _productImage.Length == 0)
+                if (string.IsNullOrEmpty(_imagePath))
                 {
                     _imageSource = null;
                     return;
@@ -587,16 +749,26 @@ namespace WarehouseSystem.Services
 
                 try
                 {
-                    using (var ms = new System.IO.MemoryStream(_productImage))
+                    string imagesFolder = Path.Combine(
+                        AppDomain.CurrentDomain.BaseDirectory,
+                        "ProductImages"
+                    );
+                    string fullPath = Path.Combine(imagesFolder, _imagePath);
+
+                    if (File.Exists(fullPath))
                     {
                         var bitmap = new BitmapImage();
                         bitmap.BeginInit();
                         bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                        bitmap.StreamSource = ms;
-                        bitmap.DecodePixelWidth = 50; // حجم صغير للأداء
+                        bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+                        bitmap.DecodePixelWidth = 50;
                         bitmap.EndInit();
                         bitmap.Freeze();
                         _imageSource = bitmap;
+                    }
+                    else
+                    {
+                        _imageSource = null;
                     }
                 }
                 catch
@@ -608,6 +780,5 @@ namespace WarehouseSystem.Services
             public bool IsLowStock => CurrentStock <= MinimumStock;
             public bool IsOutOfStock => CurrentStock <= 0;
         }
-
     }
 }

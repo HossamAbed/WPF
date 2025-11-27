@@ -49,20 +49,24 @@ namespace WarehouseSystem.Windows
                         ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
                         ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
                         AS CurrentStock,
-                           CASE 
-                               WHEN SUM(sm.Quantity) > 0 
-                               THEN SUM(sm.Quantity * sm.UnitCost) / SUM(sm.Quantity)
-                               ELSE 0 
-                           END as AverageCost
+                        CASE 
+                            WHEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity END) > 0 
+                            THEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity * sm.UnitCost END) 
+                                 / SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity END)
+                            ELSE 0 
+                        END AS AverageCost
                     FROM 
                         Products p
                     LEFT JOIN 
                         StockMovements sm ON p.ProductId = sm.ProductId
+                    WHERE 
+                        p.ProductId = @ProductId
                     GROUP BY 
                         p.ProductId, p.ProductName, p.Barcode, p.ReferencePrice, p.CreatedDate
                     ORDER BY 
-                        p.ProductName";
-
+                        p.ProductName;
+                    ";
+                    
                     var parameters = new Dictionary<string, object>
                          {
                              { "@ProductId", productId }

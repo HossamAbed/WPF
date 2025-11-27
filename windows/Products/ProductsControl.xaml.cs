@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using WarehouseSystem.Data;
 using WarehouseSystem.Models;
 using WarehouseSystem.Windows;
+using static WarehouseSystem.Services.PurchaseInvoiceService;
 using Image = System.Windows.Controls.Image;
 
 namespace WarehouseSystem.Controls
@@ -38,16 +39,13 @@ namespace WarehouseSystem.Controls
                 p.Barcode,
                 p.ReferencePrice,
                 p.MinimumStock,
-                p.ProductImage,        
-                p.ImageFileName,       
+                p.ImagePath, -- ✅ تغيير من ProductImage
                 p.CreatedDate,
                 
-                -- المخزون الحالي
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END), 0) -
                 ISNULL(SUM(CASE WHEN sm.MovementType = 'OUT' THEN sm.Quantity ELSE 0 END), 0) 
                 AS CurrentStock,
                 
-                -- متوسط التكلفة
                 CASE 
                     WHEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity ELSE 0 END) > 0 
                     THEN SUM(CASE WHEN sm.MovementType = 'IN' THEN sm.Quantity * ISNULL(sm.UnitCost, 0) ELSE 0 END) / 
@@ -64,8 +62,7 @@ namespace WarehouseSystem.Controls
                 p.Barcode, 
                 p.ReferencePrice, 
                 p.MinimumStock,
-                p.ProductImage, 
-                p.ImageFileName, 
+                p.ImagePath, 
                 p.CreatedDate
                 
             ORDER BY p.ProductName";
@@ -81,16 +78,16 @@ namespace WarehouseSystem.Controls
                         Barcode = row["Barcode"].ToString(),
                         ProductName = row["ProductName"].ToString(),
                         ReferencePrice = Convert.ToDecimal(row["ReferencePrice"]),
-                        MinimumStock = Convert.ToInt32(row["MinimumStock"]),  // ✅ إضافة
+                        MinimumStock = Convert.ToInt32(row["MinimumStock"]),
                         CurrentStock = Convert.ToInt32(row["CurrentStock"]),
                         AverageCost = Convert.ToDecimal(row["AverageCost"]),
                         CreatedDate = Convert.ToDateTime(row["CreatedDate"])
                     };
 
-                    // تحميل الصورة
-                    if (row["ProductImage"] != DBNull.Value)
+                    // ✅ تحميل المسار بدل البيانات
+                    if (row["ImagePath"] != DBNull.Value)
                     {
-                        product.ProductImage = (byte[])row["ProductImage"];
+                        product.ImagePath = row["ImagePath"].ToString();
                     }
 
                     allProducts.Add(product);
@@ -107,18 +104,46 @@ namespace WarehouseSystem.Controls
                 return allProducts = new List<ProductViewModel>();
             }
         }
-
-
-        // ✅ عند النقر على الصورة
+        // ✅ معالج الضغط على الصورة المحسّن
         private void ProductImage_Click(object sender, MouseButtonEventArgs e)
         {
-            var image = sender as Image;
-            var product = image?.DataContext as ProductViewModel;
-
-            if (product != null && product.HasImage)
+            try
             {
-                var viewer = new ImageViewerWindow(product.ProductImage, product.ProductName);
-                viewer.ShowDialog();
+                if (sender is Border border && border.Tag is ProductViewModel product)
+                {
+                    // التحقق من وجود صورة
+                    if (!product.HasImage || string.IsNullOrEmpty(product.ImagePath))
+                    {
+                        MessageBox.Show("لا توجد صورة لهذا المنتج", "تنبيه",
+                                       MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+
+                    // بناء المسار الكامل للصورة
+                    string imagesFolder = Path.Combine(
+                        AppDomain.CurrentDomain.BaseDirectory,
+                        "ProductImages"
+                    );
+                    string fullImagePath = Path.Combine(imagesFolder, product.ImagePath);
+
+                    // التحقق من وجود الملف
+                    if (!File.Exists(fullImagePath))
+                    {
+                        MessageBox.Show($"لم يتم العثور على الصورة:\n{product.ImagePath}",
+                                       "خطأ", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+
+                    // فتح نافذة عرض الصورة
+                    var imageViewer = new ImageViewerWindow(fullImagePath, product.ProductName);
+                    imageViewer.Owner = Window.GetWindow(this);
+                    imageViewer.ShowDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"خطأ في عرض الصورة:\n{ex.Message}", "خطأ",
+                               MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         private void UpdateStatusBar()
@@ -317,20 +342,9 @@ namespace WarehouseSystem.Controls
                         ws.Cells[row, 2].Value = p.ProductName;
                         ws.Cells[row, 3].Value = p.ReferencePrice;
                         ws.Cells[row, 4].Value = p.CurrentStock;
-
+                        ws.Cells[row, 5].Value = p.ImagePath;
                         // ✅ إضافة الصورة (إن وجدت)
-                        if (p.ProductImage != null && p.ProductImage.Length > 0)
-                        {
-                            using (var stream = new MemoryStream(p.ProductImage))
-                            {
-                                var picture = ws.Drawings.AddPicture($"img_{row}", System.Drawing.Image.FromStream(stream));
-
-                                // تحديد مكان الصورة داخل الشيت
-                                picture.SetPosition(row - 1, 0, 4, 0); // العمود الخامس (index يبدأ من 0)
-                                picture.SetSize(60, 60); // حجم الصورة
-                            }
-                        }
-
+                        
                         row++;
                     }
 
@@ -402,7 +416,6 @@ namespace WarehouseSystem.Controls
 
             ExportProductsToPdf(availableStockProducts, "تقرير المنتجات المتوفرة في المخزن");
         }
-
         private void ExportProductsToPdf(List<ProductViewModel> products, string title)
         {
             if (products == null || products.Count == 0)
@@ -423,82 +436,48 @@ namespace WarehouseSystem.Controls
             {
                 Document doc = new Document(PageSize.A4, 40, 40, 80, 50);
                 PdfWriter writer = PdfWriter.GetInstance(doc, new FileStream(saveDialog.FileName, FileMode.Create));
-                // (اختياري) بعض النسخ تسمح بهذا، لكن التحكم الفعلي في RTL يتم على الخلايا والجداول:
-                // writer.RunDirection = PdfWriter.RUN_DIRECTION_RTL;
                 doc.Open();
 
-                // تحميل الخط العربي (تأكد وجود أحد هذه الخطوط على الجهاز)
-                BaseFont arabicFont;
-                try
-                {
-                    string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "tahoma.ttf");
-                    if (!File.Exists(fontPath))
-                        fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "ARIALUNI.TTF");
-                    if (!File.Exists(fontPath))
-                        fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
-
-                    arabicFont = BaseFont.CreateFont(fontPath, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
-                }
-                catch
-                {
-                    arabicFont = BaseFont.CreateFont(BaseFont.HELVETICA, "Cp1256", BaseFont.EMBEDDED);
-                }
-
+                BaseFont arabicFont = LoadArabicFont();
                 Font normalFont = new Font(arabicFont, 12, Font.NORMAL, BaseColor.BLACK);
                 Font headerFont = new Font(arabicFont, 12, Font.BOLD, BaseColor.WHITE);
-                Font titleFont = new Font(arabicFont, 16, Font.BOLD, BaseColor.DARK_GRAY);
+                Font titleFont = new Font(arabicFont, 18, Font.BOLD, new BaseColor(50, 50, 50));
 
-                // === ترويسة الشركة (نضع النص داخل PdfPCell ضمن PdfPTable لندعم RunDirection) ===
-                PdfPTable companyTable = new PdfPTable(1)
+                // === ترويسة أنيقة ===
+                PdfPTable headerTable = new PdfPTable(1)
                 {
                     WidthPercentage = 100,
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                PdfPCell companyCell = new PdfPCell(new Phrase(FixArabicText("شركة الجديد شديد"), titleFont))
+
+                string headerText = $"{title}\nتاريخ التقرير: {DateTime.Now:dd/MM/yyyy}";
+                PdfPCell headerCell = new PdfPCell(new Phrase(FixArabicText(headerText), titleFont))
                 {
                     Border = Rectangle.NO_BORDER,
                     HorizontalAlignment = Element.ALIGN_CENTER,
-                    PaddingBottom = 10,
-                    RunDirection = PdfWriter.RUN_DIRECTION_RTL
-                };
-                companyTable.AddCell(companyCell);
-                doc.Add(companyTable);
-
-                // خط فاصل
-                LineSeparator line = new LineSeparator(1f, 100f, BaseColor.DARK_GRAY, Element.ALIGN_CENTER, -2);
-                doc.Add(line);
-
-                // === عنوان التقرير + التاريخ (ميلادي) ===
-                string reportTitle = $"{title}\nتاريخ التقرير: {DateTime.Now.ToString("dd/MM/yyyy")}";
-                PdfPTable reportTable = new PdfPTable(1)
-                {
-                    WidthPercentage = 100,
-                    RunDirection = PdfWriter.RUN_DIRECTION_RTL
-                };
-                PdfPCell reportCell = new PdfPCell(new Phrase(FixArabicText(reportTitle), new Font(arabicFont, 14, Font.BOLD)))
-                {
-                    Border = Rectangle.NO_BORDER,
-                    HorizontalAlignment = Element.ALIGN_CENTER,
-                    PaddingTop = 10,
                     PaddingBottom = 20,
+                    PaddingTop = 10,
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                reportTable.AddCell(reportCell);
-                doc.Add(reportTable);
+                headerTable.AddCell(headerCell);
+                doc.Add(headerTable);
 
-                // === الجدول الرئيسي ===
+                LineSeparator line = new LineSeparator(2f, 100f, new BaseColor(33, 150, 243), Element.ALIGN_CENTER, -2);
+                doc.Add(line);
+                doc.Add(new Paragraph(" ") { SpacingBefore = 15 });
+
+                // === الجدول ===
                 PdfPTable table = new PdfPTable(4)
                 {
                     WidthPercentage = 100,
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                // باركود، اسم المنتج (أكبر)، السعر، الكمية
-                table.SetWidths(new float[] { 0.6f, 0.6f, 2f, 1.25f });
+                table.SetWidths(new float[] { 0.75f,1f,2.5f,1.5f });
 
-                AddHeaderCell(table, "الباركود", headerFont);
-                AddHeaderCell(table, "اسم المنتج", headerFont);
-                AddHeaderCell(table, "السعر", headerFont);
-                AddHeaderCell(table, "الكمية", headerFont);
+                AddStyledHeaderCell(table, "الباركود", headerFont);
+                AddStyledHeaderCell(table, "اسم المنتج", headerFont);
+                AddStyledHeaderCell(table, "السعر", headerFont);
+                AddStyledHeaderCell(table, "الكمية", headerFont);
 
                 bool alternate = false;
                 foreach (var p in products)
@@ -506,62 +485,39 @@ namespace WarehouseSystem.Controls
                     BaseColor rowColor = alternate ? new BaseColor(248, 248, 248) : BaseColor.WHITE;
                     alternate = !alternate;
 
-                    AddCell(table, p.Barcode ?? "", normalFont, rowColor, Element.ALIGN_CENTER);
-                    AddCell(table, p.ProductName ?? "", normalFont, rowColor, Element.ALIGN_CENTER);
-                    AddCell(table, p.ReferencePrice.ToString("0.00"), normalFont, rowColor, Element.ALIGN_CENTER);
-                    AddCell(table, p.CurrentStock.ToString(), normalFont, rowColor, Element.ALIGN_CENTER);
+                    AddStyledDataCell(table, p.Barcode ?? "-", normalFont, rowColor);
+                    AddStyledDataCell(table, p.ProductName ?? "-", normalFont, rowColor);
+                    AddStyledDataCell(table, $"{p.ReferencePrice:0.00} ", normalFont, rowColor);
+                    AddStyledDataCell(table, p.CurrentStock.ToString(), normalFont, rowColor);
                 }
 
                 doc.Add(table);
+                doc.Add(new Paragraph(" ") { SpacingBefore = 15 });
 
-                // مسافة صغيرة
-                doc.Add(new Paragraph(" ", normalFont) { SpacingBefore = 15 });
-
-                // === إجمالي المنتجات ===
-                PdfPTable footerTable = new PdfPTable(1)
+                // === الإجماليات في صندوق ===
+                PdfPTable summaryBox = new PdfPTable(1)
                 {
                     WidthPercentage = 100,
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                PdfPCell footerCellcount = new PdfPCell(new Phrase(FixArabicText($"إجمالي عدد المنتجات: {products.Count} منتج"), new Font(arabicFont, 12, Font.BOLD, BaseColor.DARK_GRAY)))
-                {
-                    Border = Rectangle.TOP_BORDER,
-                    BorderColor = BaseColor.GRAY,
-                    HorizontalAlignment = Element.ALIGN_RIGHT,
-                    Padding = 10,
-                    BackgroundColor = new BaseColor(250, 250, 250),
-                    RunDirection = PdfWriter.RUN_DIRECTION_RTL
-                };
-                PdfPCell footerCellamount = new PdfPCell(new Phrase(FixArabicText($"إجمالي المبلغ: {products.Sum(p => p.CurrentStock * p.ReferencePrice)} منتج"), new Font(arabicFont, 12, Font.BOLD, BaseColor.DARK_GRAY)))
-                {
-                    Border = Rectangle.TOP_BORDER,
-                    BorderColor = BaseColor.GRAY,
-                    HorizontalAlignment = Element.ALIGN_RIGHT,
-                    Padding = 10,
-                    BackgroundColor = new BaseColor(250, 250, 250),
-                    RunDirection = PdfWriter.RUN_DIRECTION_RTL
-                };
-                footerTable.AddCell(footerCellamount);
-                footerTable.AddCell(footerCellcount);
 
-                doc.Add(footerTable);
+                decimal totalValue = products.Sum(p => p.CurrentStock * p.ReferencePrice);
+                string summaryText = $"إجمالي عدد المنتجات: {products.Count} منتج\n" +
+                                    $"إجمالي قيمة المخزون: {totalValue:0.00} ج.م";
 
-                // === تاريخ الطباعة (ميلادي) ===
-                string printedAt = $"تم إنشاء هذا التقرير في: {DateTime.Now.ToString("dd/MM/yyyy HH:mm")}";
-                PdfPTable printTable = new PdfPTable(1)
+                PdfPCell summaryCell = new PdfPCell(new Phrase(FixArabicText(summaryText),
+                    new Font(arabicFont, 12, Font.BOLD, new BaseColor(60, 60, 60))))
                 {
-                    WidthPercentage = 100,
-                    RunDirection = PdfWriter.RUN_DIRECTION_RTL
-                };
-                PdfPCell printCell = new PdfPCell(new Phrase(FixArabicText(printedAt), new Font(arabicFont, 10, Font.ITALIC, BaseColor.GRAY)))
-                {
-                    Border = Rectangle.NO_BORDER,
+                    BackgroundColor = new BaseColor(240, 240, 240),
+                    Border = Rectangle.TOP_BORDER,
+                    BorderColor = new BaseColor(33, 150, 243),
+                    BorderWidth = 2,
+                    Padding = 15,
                     HorizontalAlignment = Element.ALIGN_RIGHT,
-                    PaddingTop = 20,
                     RunDirection = PdfWriter.RUN_DIRECTION_RTL
                 };
-                printTable.AddCell(printCell);
-                doc.Add(printTable);
+                summaryBox.AddCell(summaryCell);
+                doc.Add(summaryBox);
 
                 doc.Close();
                 writer.Close();
@@ -574,56 +530,68 @@ namespace WarehouseSystem.Controls
                     {
                         Process.Start(new ProcessStartInfo(saveDialog.FileName) { UseShellExecute = true });
                     }
-                    catch
-                    {
-                        // إذا لم يفتح تلقائياً تجاهل الخطأ
-                    }
+                    catch { }
                 }
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"خطأ أثناء إنشاء التقرير:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
+        }  // ===== الدوال المساعدة (مُحسّنة) =====
 
-        // ===== الدوال المساعدة (مُحسّنة) =====
-        private void AddHeaderCell(PdfPTable table, string text, Font font)
+        // === دوال مساعدة محسّنة ===
+        private void AddStyledHeaderCell(PdfPTable table, string text, Font font)
         {
             PdfPCell cell = new PdfPCell(new Phrase(FixArabicText(text), font))
             {
-                BackgroundColor = new BaseColor(41, 128, 185),
+                BackgroundColor = new BaseColor(33, 150, 243), // أزرق Flutter
                 HorizontalAlignment = Element.ALIGN_CENTER,
                 VerticalAlignment = Element.ALIGN_MIDDLE,
                 Padding = 10,
                 Border = Rectangle.BOX,
                 BorderColor = BaseColor.WHITE,
                 BorderWidth = 1,
+                MinimumHeight = 30f,
+                RunDirection = PdfWriter.RUN_DIRECTION_RTL
+            };
+            table.AddCell(cell);
+        }
+
+        private void AddStyledDataCell(PdfPTable table, string text, Font font, BaseColor bgColor)
+        {
+            PdfPCell cell = new PdfPCell(new Phrase(FixArabicText(text), font))
+            {
+                BackgroundColor = bgColor,
+                HorizontalAlignment = Element.ALIGN_CENTER,
+                VerticalAlignment = Element.ALIGN_MIDDLE,
+                Padding = 8,
+                Border = Rectangle.BOX,
+                BorderColor = new BaseColor(220, 220, 220),
+                BorderWidth = 0.5f,
                 MinimumHeight = 25f,
                 RunDirection = PdfWriter.RUN_DIRECTION_RTL
             };
             table.AddCell(cell);
         }
 
-        private void AddCell(PdfPTable table, string text, Font font, BaseColor bgColor, int align)
+        private BaseFont LoadArabicFont()
         {
-            // نطبّق FixArabicText هنا للتأكد من أن كل النصوص العربية تعالج
-            PdfPCell cell = new PdfPCell(new Phrase(FixArabicText(text), font))
+            try
             {
-                BackgroundColor = bgColor,
-                HorizontalAlignment = align,
-                VerticalAlignment = Element.ALIGN_MIDDLE,
-                Padding = 8,
-                Border = Rectangle.BOX,
-                BorderColor = BaseColor.LIGHT_GRAY,
-                BorderWidth = 0.5f,
-                MinimumHeight = 30f,
-                NoWrap = false,
-                RunDirection = PdfWriter.RUN_DIRECTION_RTL
-            };
-            table.AddCell(cell);
+                string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "tahoma.ttf");
+                if (!File.Exists(fontPath))
+                    fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+
+                return BaseFont.CreateFont(fontPath, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+            }
+            catch
+            {
+                return BaseFont.CreateFont(BaseFont.HELVETICA, "Cp1256", BaseFont.EMBEDDED);
+            }
         }
 
-
+   
+      
 
         private string FixArabicText(string text)
         {
@@ -982,25 +950,25 @@ namespace WarehouseSystem.Controls
 
     public class ProductViewModel
     {
+
         public int ProductId { get; set; }
         public string Barcode { get; set; }
         public string ProductName { get; set; }
         public decimal ReferencePrice { get; set; }
-        public int MinimumStock { get; set; }      // ✅ إضافة
+        public int MinimumStock { get; set; }
         public int CurrentStock { get; set; }
         public decimal AverageCost { get; set; }
         public DateTime CreatedDate { get; set; }
 
-        // خصائص الصورة
-        private byte[] _productImage;
+        private string _imagePath;
         private BitmapImage _imageSource;
 
-        public byte[] ProductImage
+        public string ImagePath
         {
-            get => _productImage;
+            get => _imagePath;
             set
             {
-                _productImage = value;
+                _imagePath = value;
                 LoadImageSource();
             }
         }
@@ -1008,14 +976,14 @@ namespace WarehouseSystem.Controls
         public BitmapImage ImageSource
         {
             get => _imageSource;
-            set => _imageSource = value;
+            private set => _imageSource = value;
         }
 
-        public bool HasImage => _productImage != null && _productImage.Length > 0;
+        public bool HasImage => !string.IsNullOrEmpty(_imagePath);
 
         private void LoadImageSource()
         {
-            if (_productImage == null || _productImage.Length == 0)
+            if (string.IsNullOrEmpty(_imagePath))
             {
                 _imageSource = null;
                 return;
@@ -1023,16 +991,26 @@ namespace WarehouseSystem.Controls
 
             try
             {
-                using (var ms = new System.IO.MemoryStream(_productImage))
+                string imagesFolder = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "ProductImages"
+                );
+                string fullPath = Path.Combine(imagesFolder, _imagePath);
+
+                if (File.Exists(fullPath))
                 {
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = ms;
+                    bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
                     bitmap.DecodePixelWidth = 60;
                     bitmap.EndInit();
                     bitmap.Freeze();
                     _imageSource = bitmap;
+                }
+                else
+                {
+                    _imageSource = null;
                 }
             }
             catch
@@ -1040,5 +1018,8 @@ namespace WarehouseSystem.Controls
                 _imageSource = null;
             }
         }
+
+        public bool IsLowStock => CurrentStock <= MinimumStock;
+        public bool IsOutOfStock => CurrentStock <= 0;
     }
 }

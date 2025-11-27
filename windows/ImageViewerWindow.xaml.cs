@@ -8,10 +8,10 @@ namespace WarehouseSystem.Windows
 {
     public partial class ImageViewerWindow : Window
     {
-        public ImageViewerWindow(byte[] imageData, string productName = "")
+        public ImageViewerWindow(string imagePath, string productName = "")
         {
             InitializeComponent();
-            LoadImage(imageData);
+            LoadImageFromPath(imagePath);
 
             if (!string.IsNullOrEmpty(productName))
             {
@@ -20,9 +20,9 @@ namespace WarehouseSystem.Windows
             }
         }
 
-        private void LoadImage(byte[] imageData)
+        private void LoadImageFromPath(string imagePath)
         {
-            if (imageData == null || imageData.Length == 0)
+            if (string.IsNullOrEmpty(imagePath))
             {
                 MessageBox.Show("لا توجد صورة لعرضها", "تنبيه",
                                MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -32,17 +32,34 @@ namespace WarehouseSystem.Windows
 
             try
             {
-                using (var ms = new MemoryStream(imageData))
-                {
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = ms;
-                    bitmap.EndInit();
-                    bitmap.Freeze();
+                string fullPath = imagePath;
 
-                    imgPreview.Source = bitmap;
+                // لو المسار مش كامل، بنكمله
+                if (!Path.IsPathRooted(imagePath))
+                {
+                    string imagesFolder = Path.Combine(
+                        AppDomain.CurrentDomain.BaseDirectory,
+                        "ProductImages"
+                    );
+                    fullPath = Path.Combine(imagesFolder, imagePath);
                 }
+
+                if (!File.Exists(fullPath))
+                {
+                    MessageBox.Show($"الصورة غير موجودة:\n{fullPath}", "تنبيه",
+                                   MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Close();
+                    return;
+                }
+
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+                bitmap.EndInit();
+                bitmap.Freeze();
+
+                imgPreview.Source = bitmap;
             }
             catch (Exception ex)
             {

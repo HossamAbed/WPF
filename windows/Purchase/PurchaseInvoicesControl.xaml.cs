@@ -7,7 +7,8 @@ using System.Windows.Input;
 using WarehouseSystem.Models;
 using WarehouseSystem.Services;
 using WarehouseSystem.Windows;
-using WpfApp1.windows; // Add this namespace if the class is defined in a different namespace
+using WpfApp1.windows;
+using static WpfApp1.windows.Exportinvoice; // Add this namespace if the class is defined in a different namespace
 
 namespace WarehouseSystem.Views
 {
@@ -333,7 +334,8 @@ namespace WarehouseSystem.Views
                 InvoiceNumber = selectedInvoice.InvoiceNumber,
                 InvoiceDate = selectedInvoice.InvoiceDate,
                 SupplierName = selectedInvoice.SupplierName,
-                TotalAmount = selectedInvoice.TotalAmount
+                TotalAmount = selectedInvoice.TotalAmount,
+                Note = selectedInvoice.Notes
             };
 
             var selectedInvoiceDetails = _purchaseService.GetPurchaseInvoiceDetails(selectedInvoice.InvoiceId);
@@ -370,18 +372,20 @@ namespace WarehouseSystem.Views
                 return;
             }
 
-            SalesInvoiceDTO selectedInvoiceDTO = new SalesInvoiceDTO
+            PurchasInvoiceDTO selectedInvoiceDTO = new PurchasInvoiceDTO
             {
-                SalesInvoiceId = selectedInvoice.InvoiceId,
+                purchesInvoiceId = selectedInvoice.InvoiceId,
                 InvoiceNumber = selectedInvoice.InvoiceNumber,
                 InvoiceDate = selectedInvoice.InvoiceDate,
-                CustomerName = selectedInvoice.SupplierName,
-                TotalAmount = selectedInvoice.TotalAmount
+                SupplierName = selectedInvoice.SupplierName,
+                TotalAmount = selectedInvoice.TotalAmount,
+                Note = selectedInvoice.Notes
+
             };
 
             var selectedInvoiceDetails = _purchaseService.GetPurchaseInvoiceDetails(selectedInvoice.InvoiceId);
 
-            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new SalesInvoiceItemDTO
+            selectedInvoiceDTO.Items = selectedInvoiceDetails.Select(d => new PurchasInvoiceItemDTO
             {
                 ProductCode = d.Barcode,
                 ProductName = d.ProductName,
@@ -399,7 +403,7 @@ namespace WarehouseSystem.Views
 
             if (saveDialog.ShowDialog() == true)
             {
-                Exportinvoice.ExportSalesInvoiceToPdf(selectedInvoiceDTO, saveDialog.FileName);
+                 Exportinvoice.ExportPurcheInvoiceToPdf(selectedInvoiceDTO, saveDialog.FileName);
                 MessageBox.Show("تم تصدير الفاتورة إلى PDF بنجاح");
             }
         }

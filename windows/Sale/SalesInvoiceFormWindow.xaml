@@ -1,6 +1,6 @@
 ﻿<Window x:Class="WarehouseSystem.Windows.SalesInvoiceFormWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:WarehouseSystem.Converters"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="فاتورة بيع" 
         Height="800" Width="1400"
         WindowStartupLocation="CenterScreen"
@@ -10,10 +10,6 @@
         ResizeMode="CanResize">
 
     <Window.Resources>
-        <!-- تحويل byte[] إلى صورة -->
-        <local:ByteArrayToImageConverter x:Key="ByteArrayToImageConverter"/>
-
-        <!-- Style للبطاقات -->
         <Style x:Key="CardStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
             <Setter Property="CornerRadius" Value="10"/>
@@ -25,7 +21,6 @@
             </Setter>
         </Style>
 
-        <!-- Style للعناوين -->
         <Style x:Key="HeaderTextStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -33,7 +28,6 @@
             <Setter Property="Margin" Value="0,0,0,15"/>
         </Style>
 
-        <!-- Style للأزرار الرئيسية -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="#3498DB"/>
             <Setter Property="Foreground" Value="White"/>
@@ -45,9 +39,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="5"
-                                Padding="{TemplateBinding Padding}">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -65,516 +57,259 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <!-- Header -->
-                <RowDefinition Height="Auto"/>
-                <!-- بيانات الفاتورة -->
-                <RowDefinition Height="Auto"/>
-                <!-- بحث المنتج -->
                 <RowDefinition Height="*"/>
-                <!-- الجدول -->
                 <RowDefinition Height="Auto"/>
-                <!-- الأزرار -->
             </Grid.RowDefinitions>
 
-            <!-- ====== الترويسة ====== -->
-            <Border Grid.Row="0" 
-                    Background="#3498DB" 
-                    CornerRadius="10,10,0,0" 
-                    Padding="20" 
-                    Margin="-20,-20,-20,0">
-                <Grid>
-                    <TextBlock x:Name="lblTitle" 
-                               Text="إضافة فاتورة بيع جديدة"
-                               FontSize="24" 
-                               FontWeight="Bold" 
-                               Foreground="White"
-                               HorizontalAlignment="Center"/>
-                </Grid>
+            <!-- الترويسة -->
+            <Border Grid.Row="0" Background="#3498DB" CornerRadius="10,10,0,0" Padding="20" Margin="-20,-20,-20,0">
+                <TextBlock x:Name="lblTitle" Text="فاتورة بيع" FontSize="24" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
             </Border>
 
-            <!-- ====== بيانات الفاتورة الأساسية ====== -->
-            <Border Grid.Row="1" 
-                    Background="#ECF0F1" 
-                    CornerRadius="5" 
-                    Padding="15" 
-                    Margin="0,15,0,10">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+            <!-- المحتوى -->
+            <Grid Grid.Row="1" Margin="0,10,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="480"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-                    <!-- رقم الفاتورة -->
-                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                        <TextBlock Text="رقم الفاتورة" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                        <TextBox x:Name="txtInvoiceNumber" 
-                                 Height="35" 
-                                 FontSize="14"
-                                 IsReadOnly="True"
-                                 Background="White"/>
-                    </StackPanel>
+                <!-- الشمال -->
+                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- البيانات -->
+                        <Border Background="#ECF0F1" CornerRadius="5" Padding="15" Margin="0,0,0,10">
+                            <StackPanel>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="رقم الفاتورة" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                    <TextBox x:Name="txtInvoiceNumber" Height="35" FontSize="14" IsReadOnly="True" Background="White"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="العميل *" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                    <ComboBox x:Name="cmbCustomers" Height="35" FontSize="14" DisplayMemberPath="CustomerName" SelectedValuePath="CustomerId"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="التاريخ *" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                    <DatePicker x:Name="dpInvoiceDate" Height="35" FontSize="14"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- العميل -->
-                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                        <TextBlock Text="العميل *" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="cmbCustomers" 
-                                  Height="35" 
-                                  FontSize="14"
-                                  DisplayMemberPath="CustomerName"
-                                  SelectedValuePath="CustomerId"/>
-                    </StackPanel>
+                        <!-- البحث -->
+                        <Border Style="{StaticResource CardStyle}" Padding="15" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
 
-                    <!-- تاريخ الفاتورة -->
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="تاريخ الفاتورة *" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                        <DatePicker x:Name="dpInvoiceDate" 
-                                    Height="35" 
-                                    FontSize="14"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                                <TextBlock Grid.Row="0" Text="🔍 البحث" Style="{StaticResource HeaderTextStyle}"/>
 
-    
-            <!-- ====== البحث عن المنتجات ====== -->
-            <Border Grid.Row="2" 
-        Style="{StaticResource CardStyle}" 
-        Padding="15" 
-        Margin="0,0,0,10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <!-- ✅ إضافة صف للمنتج المختار -->
-                    </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="1">
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock Text="البحث بالاسم أو الباركود" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="txtProductSearch" Height="40" FontSize="14" TextChanged="TxtProductSearch_TextChanged" KeyDown="TxtProductSearch_KeyDown"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock Text="مسح الباركود" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="txtBarcodeScan" Height="40" FontSize="14" TextChanged="TxtBarcodeScan_TextChanged" KeyDown="TxtBarcodeScan_KeyDown"/>
+                                    </StackPanel>
+                                    <Button Content="مسح" Height="35" Style="{StaticResource PrimaryButtonStyle}" Click="BtnClearSelection_Click"/>
+                                </StackPanel>
 
-                    <!-- عنوان -->
-                    <TextBlock Grid.Row="0" 
-                   Text="🔍 البحث عن المنتجات"
-                   Style="{StaticResource HeaderTextStyle}"/>
-
-                    <!-- حقول البحث -->
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- بحث بالاسم/كود -->
-                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="البحث بالاسم أو الباركود" Margin="0,0,0,5"/>
-                            <TextBox x:Name="txtProductSearch"
-                         Height="40"
-                         FontSize="14"
-                         TextChanged="TxtProductSearch_TextChanged"
-                         KeyDown="TxtProductSearch_KeyDown"/>
-                        </StackPanel>
-
-                        <!-- بحث بالباركود (Scanner) -->
-                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                            <TextBlock Text="مسح الباركود" Margin="0,0,0,5"/>
-                            <TextBox x:Name="txtBarcodeScan"
-                         Height="40"
-                         FontSize="14"
-                         TextChanged="TxtBarcodeScan_TextChanged"
-                         KeyDown="TxtBarcodeScan_KeyDown"/>
-                        </StackPanel>
-
-                        <!-- زر مسح -->
-                        <Button Grid.Column="2" 
-                    Content="مسح"
-                    Width="80"
-                    Height="40"
-                    VerticalAlignment="Bottom"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    Click="BtnClearSelection_Click"/>
-                    </Grid>
-
-                    <!-- ✅ نتائج البحث مع الصور (مُصحح) -->
-                    <Border x:Name="borderSearchResults"
-                Grid.Row="2"
-                Background="White"
-                BorderBrush="#BDC3C7"
-                BorderThickness="1"
-                CornerRadius="5"
-                Margin="0,10,0,0"
-                MaxHeight="300"
-                Visibility="Collapsed">
-
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ListBox x:Name="lstProductSearch"
-                         BorderThickness="0"
-                         SelectionChanged="LstProductSearch_SelectionChanged"
-                         KeyDown="LstProductSearch_KeyDown"
-                         Background="Transparent">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border BorderBrush="#ECF0F1" 
-                                    BorderThickness="0,0,0,1" 
-                                    Padding="10"
-                                    Background="Transparent">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="Background" Value="#EBF5FB"/>
-                                                        </Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="60"/>
-                                                    <!-- الصورة -->
-                                                    <ColumnDefinition Width="*"/>
-                                                    <!-- البيانات -->
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <!-- السعر والكمية -->
-                                                </Grid.ColumnDefinitions>
-
-                                                <!-- 🖼️ صورة المنتج في نتائج البحث (قابلة للنقر) -->
-                                                <Border Grid.Column="0" 
-                                            Width="50" 
-                                            Height="50" 
-                                            CornerRadius="5"
-                                            BorderBrush="#BDC3C7"
-                                            BorderThickness="1"
-                                            Margin="0,0,10,0"
-                                            Cursor="Hand"
-                                            MouseLeftButtonDown="ProductImage_Click"
-                                            Tag="{Binding}">
-                                                    <Image>
-                                                        <Image.Style>
-                                                            <Style TargetType="Image">
-                                                                <Setter Property="Source" Value="{Binding ProductImage, Converter={StaticResource ByteArrayToImageConverter}}"/>
-                                                                <Setter Property="Stretch" Value="UniformToFill"/>
+                                <!-- النتائج -->
+                                <Border x:Name="borderSearchResults" Grid.Row="2" Background="White" BorderBrush="#BDC3C7" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" MaxHeight="200" Visibility="Collapsed">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ListBox x:Name="lstProductSearch" BorderThickness="0" SelectionChanged="LstProductSearch_SelectionChanged" KeyDown="LstProductSearch_KeyDown" Background="Transparent">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="#ECF0F1" BorderThickness="0,0,0,1" Padding="8" Background="Transparent">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding ProductImage}" Value="{x:Null}">
-                                                                        <Setter Property="Source" Value="pack://application:,,,/Resources/no-image.png"/>
-                                                                    </DataTrigger>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="Background" Value="#EBF5FB"/>
+                                                                    </Trigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Image.Style>
-                                                    </Image>
-                                                </Border>
-                                                <!-- معلومات المنتج -->
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ProductName}" 
-                                                               FontWeight="SemiBold" 
-                                                               FontSize="14"/>
-                                                    <TextBlock Text="{Binding Barcode, StringFormat='الباركود: {0}'}" 
-                                                               FontSize="12" 
-                                                               Foreground="#7F8C8D"
-                                                               Margin="0,2,0,0"/>
-                                                </StackPanel>
-
-                                                <!-- السعر والكمية -->
-                                                <StackPanel Grid.Column="2" 
-                                                            VerticalAlignment="Center" 
-                                                            HorizontalAlignment="Right"
-                                                            Margin="10,0,0,0">
-                                                    <TextBlock Text="{Binding ReferencePrice, StringFormat='{}{0:F2} ج.م'}" 
-                                                               FontWeight="Bold" 
-                                                               FontSize="14"
-                                                               Foreground="#27AE60"/>
-                                                    <TextBlock Text="{Binding CurrentStock, StringFormat='متوفر: {0}'}" 
-                                                               FontSize="12" 
-                                                               Foreground="#95A5A6"
-                                                               Margin="0,2,0,0"/>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </ScrollViewer>
-                    </Border>
-
-                    <!-- المنتج المختار مع صورته -->
-                    <Grid x:Name="gridSelectedProduct" 
-                          Grid.Row="2" 
-                          Margin="0,10,0,0"
-                          Visibility="Collapsed">
-                        <Border Background="#E8F8F5" 
-                                BorderBrush="#1ABC9C" 
-                                BorderThickness="2" 
-                                CornerRadius="5" 
-                                Padding="15"
->
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <!-- الصورة -->
-                                    <ColumnDefinition Width="*"/>
-                                    <!-- البيانات -->
-                                    <ColumnDefinition Width="Auto"/>
-                                    <!-- الكمية والسعر -->
-                                    <ColumnDefinition Width="Auto"/>
-                                    <!-- الأزرار -->
-                                </Grid.ColumnDefinitions>
-
-                                <!-- 🖼️ صورة المنتج المختار -->
-                                <Border Grid.Column="0" 
-                                  Width="80" 
-                                  Height="80" 
-                                  CornerRadius="5"
-                                  BorderBrush="#1ABC9C"
-                                  BorderThickness="2"
-                                  Margin="0,0,15,0"
-                                  Cursor="Hand"
-                                  MouseLeftButtonDown="SelectedProductImage_Click">
-                                    <Image x:Name="imgSelectedProduct"
-                                     Stretch="UniformToFill"
-                                     Cursor="Hand"
-                                     MouseLeftButtonDown="SelectedProductImage_Click"/>
+                                                        </Border.Style>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="50"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Width="45" Height="45" CornerRadius="5" BorderBrush="#BDC3C7" BorderThickness="1" Margin="0,0,8,0" Cursor="Hand" MouseLeftButtonDown="ProductImage_Click" Tag="{Binding}">
+                                                                <Image Source="{Binding ImageSource}" Stretch="UniformToFill">
+                                                                    <Image.Style>
+                                                                        <Style TargetType="Image">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasImage}" Value="False">
+                                                                                    <Setter Property="Source" Value="pack://application:,,,/Resources/no-image.png"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Image.Style>
+                                                                </Image>
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding ProductName}" FontWeight="SemiBold" FontSize="13"/>
+                                                                <TextBlock Text="{Binding Barcode, StringFormat='الباركود: {0}'}" FontSize="11" Foreground="#7F8C8D" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding ReferencePrice, StringFormat='{}{0:F2} ج.م'}" FontWeight="Bold" FontSize="13" Foreground="#27AE60"/>
+                                                                <TextBlock Text="{Binding CurrentStock, StringFormat='متوفر: {0}'}" FontSize="11" Foreground="#95A5A6" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </ScrollViewer>
                                 </Border>
 
-                                <!-- تفاصيل المنتج -->
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock x:Name="lblSelectedProductName" 
-                                               Text="اسم المنتج"
-                                               FontSize="16" 
-                                               FontWeight="Bold"
-                                               Foreground="#2C3E50"/>
-                                    <TextBlock x:Name="lblSelectedProductCode" 
-                                               Text="كود: -"
-                                               FontSize="12" 
-                                               Foreground="#7F8C8D"
-                                               Margin="0,5,0,0"/>
-                                    <TextBlock x:Name="lblSelectedProductStock" 
-                                               Text="المخزون: -"
-                                               FontSize="12" 
-                                               Foreground="#27AE60"
-                                               Margin="0,2,0,0"/>
+                                <!-- المختار -->
+                                <Grid x:Name="gridSelectedProduct" Grid.Row="3" Margin="0,10,0,0" Visibility="Collapsed">
+                                    <Border Background="#E8F8F5" BorderBrush="#1ABC9C" BorderThickness="2" CornerRadius="5" Padding="12">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="70" Height="70" CornerRadius="5" BorderBrush="#1ABC9C" BorderThickness="2" Margin="0,0,12,0" Cursor="Hand" MouseLeftButtonDown="SelectedProductImage_Click">
+                                                    <Image x:Name="imgSelectedProduct" Stretch="UniformToFill"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="lblSelectedProductName" Text="اسم المنتج" FontSize="15" FontWeight="Bold" Foreground="#2C3E50"/>
+                                                    <TextBlock x:Name="lblSelectedProductCode" Text="كود: -" FontSize="11" Foreground="#7F8C8D" Margin="0,4,0,0"/>
+                                                    <TextBlock x:Name="lblSelectedProductStock" Text="المخزون: -" FontSize="11" Foreground="#27AE60" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="الكمية" Margin="0,0,0,4"/>
+                                                    <TextBox x:Name="txtQuantity" Height="32" FontSize="14" Text="1" PreviewTextInput="TxtQuantity_PreviewTextInput" KeyDown="TxtQuantity_KeyDown"/>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock Text="السعر" Margin="0,0,0,4"/>
+                                                    <TextBox x:Name="txtPrice" Height="32" FontSize="14" PreviewTextInput="TxtPrice_PreviewTextInput" KeyDown="TxtPrice_KeyDown"/>
+                                                </StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button x:Name="btnAddItem" Grid.Column="0" Content="✓ إضافة" Height="38" Margin="0,0,5,0" Background="#27AE60" Style="{StaticResource PrimaryButtonStyle}" Click="BtnAddItem_Click"/>
+                                                    <Button Grid.Column="1" Content="✕" Width="38" Height="38" Background="#E74C3C" Style="{StaticResource PrimaryButtonStyle}" Click="BtnClearSelection_Click"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}" 
+          Padding="15" 
+          Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="ملاحظات" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="txtNotes"
+                   Height="80"
+                   TextWrapping="Wrap"
+                   AcceptsReturn="True"
+                   VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- اليمين - الجدول -->
+                <Border Grid.Column="2" Style="{StaticResource CardStyle}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="📋 العناصر" Style="{StaticResource HeaderTextStyle}"/>
+                        <DataGrid x:Name="dgInvoiceItems" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" AlternatingRowBackground="#F8F9FA" RowHeight="55">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="صورة" Width="60" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Width="45" Height="45" CornerRadius="4" BorderBrush="#BDC3C7" BorderThickness="1" Cursor="Hand" Tag="{Binding}" PreviewMouseLeftButtonDown="DataGridProductImage_Click">
+                                                <Image Source="{Binding ImageSource}" Stretch="UniformToFill">
+                                                    <Image.Style>
+                                                        <Style TargetType="Image">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasImage}" Value="False">
+                                                                    <Setter Property="Source" Value="pack://application:,,,/Resources/no-image.png"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Image.Style>
+                                                </Image>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="المنتج" Binding="{Binding ProductName}" Width="2*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" Width="*" IsReadOnly="True"/>
+                                <DataGridTemplateColumn Header="الكمية" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" PreviewTextInput="DataGrid_PreviewTextInput" TextAlignment="Center" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="السعر" Width="100">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding UnitPrice, UpdateSourceTrigger=PropertyChanged, StringFormat='{}{0:F2}'}" PreviewTextInput="DataGrid_PreviewTextInput_Decimal" TextAlignment="Center" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalPrice, StringFormat='{}{0:F2}'}" Width="*" IsReadOnly="True"/>
+                                <DataGridTemplateColumn Header="حذف" Width="70" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="🗑️" Tag="{Binding}" Width="35" Height="32" Background="#E74C3C" Foreground="White" Style="{StaticResource PrimaryButtonStyle}" Click="BtnDeleteItem_Click"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Row="2" Background="#3498DB" CornerRadius="5" Padding="12" Margin="0,8,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                    <TextBlock Text="العدد: " FontSize="15" Foreground="White" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="txtItemsCount" Text="0" FontSize="15" Foreground="White" FontWeight="Bold"/>
                                 </StackPanel>
-
-                                <!-- حقول الإدخال -->
-                                <StackPanel Grid.Column="2" 
-                                            Orientation="Horizontal" 
-                                            Margin="15,0">
-                                    <StackPanel Margin="0,0,10,0">
-                                        <TextBlock Text="الكمية" Margin="0,0,0,5"/>
-                                        <TextBox x:Name="txtQuantity" 
-                                                 Width="100" 
-                                                 Height="35"
-                                                 FontSize="14"
-                                                 Text="1"
-                                                 PreviewTextInput="TxtQuantity_PreviewTextInput"
-                                                 KeyDown="TxtQuantity_KeyDown"/>
-                                    </StackPanel>
-
-                                    <StackPanel>
-                                        <TextBlock Text="السعر" Margin="0,0,0,5"/>
-                                        <TextBox x:Name="txtPrice" 
-                                                 Width="120" 
-                                                 Height="35"
-                                                 FontSize="14"
-                                                 PreviewTextInput="TxtPrice_PreviewTextInput"
-                                                 KeyDown="TxtPrice_KeyDown"/>
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <!-- الأزرار -->
-                                <StackPanel Grid.Column="3" 
-                                            Orientation="Horizontal" 
-                                            VerticalAlignment="Center">
-                                    <Button x:Name="btnAddItem"
-                                            Content="✓ إضافة"
-                                            Width="90"
-                                            Height="40"
-                                            Margin="0,0,5,0"
-                                            Background="#27AE60"
-                                            Style="{StaticResource PrimaryButtonStyle}"
-                                            Click="BtnAddItem_Click"/>
-
-                                    <Button Content="✕"
-                                            Width="40"
-                                            Height="40"
-                                            Background="#E74C3C"
-                                            Style="{StaticResource PrimaryButtonStyle}"
-                                            Click="BtnClearSelection_Click"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBlock Text="الإجمالي: " FontSize="17" Foreground="White" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="txtTotalAmount" Text="0.00" FontSize="17" Foreground="White" FontWeight="Bold"/>
+                                    <TextBlock Text=" ج.م" FontSize="17" Foreground="White" FontWeight="SemiBold"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>
-                </Grid>
-            </Border>
+                </Border>
+            </Grid>
 
-            <!-- ====== جدول العناصر ====== -->
-            <Border Grid.Row="3" 
-                    Style="{StaticResource CardStyle}" 
-                    Padding="10" 
-                    Margin="0,0,0,10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- عنوان الجدول -->
-                    <TextBlock Grid.Row="0" 
-                               Text="📋 عناصر الفاتورة"
-                               Style="{StaticResource HeaderTextStyle}"/>
-
-                    <!-- الجدول -->
-                    <DataGrid x:Name="dgInvoiceItems"
-                         Grid.Row="1"
-                         AutoGenerateColumns="False"
-                         IsReadOnly="True"
-                         SelectionMode="Single"
-                         CanUserAddRows="False"
-                         CanUserDeleteRows="False"
-                         HeadersVisibility="Column"
-                         GridLinesVisibility="Horizontal"
-                         AlternatingRowBackground="#F8F9FA"
-                         RowHeight="60">
-
-                        <DataGrid.Columns>
-                            <!-- ✅ عمود الصورة (مُصحح) -->
-                            <DataGridTemplateColumn Header="الصورة" Width="70">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Border Width="50" 
-                            Height="50" 
-                            CornerRadius="5"
-                            BorderBrush="#BDC3C7"
-                            BorderThickness="1"
-                            Cursor="Hand"
-                            Background="Transparent"
-                            Tag="{Binding}"
-                            PreviewMouseLeftButtonDown="DataGridProductImage_Click">
-                                            <Image Source="{Binding ProductImage, Converter={StaticResource ByteArrayToImageConverter}}"
-                               Stretch="UniformToFill">
-                                                <Image.Style>
-                                                    <Style TargetType="Image">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding ProductImage}" Value="{x:Null}">
-                                                                <Setter Property="Source" Value="pack://application:,,,/Resources/no-image.png"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Image.Style>
-                                            </Image>
-                                        </Border>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <!-- باقي الأعمدة -->
-                            <DataGridTextColumn Header="اسم المنتج" Binding="{Binding ProductName}" Width="2*"/>
-                            <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode}" Width="*"/>
-                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity}" Width="*"/>
-                            <DataGridTextColumn Header="السعر" Binding="{Binding UnitPrice, StringFormat='{}{0:F2}'}" Width="*"/>
-                            <DataGridTextColumn Header="الإجمالي" Binding="{Binding TotalPrice, StringFormat='{}{0:F2}'}" Width="*"/>
-
-                            <!-- عمود الحذف -->
-                            <DataGridTemplateColumn Header="حذف" Width="80">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Button Content="🗑️"
-                            Tag="{Binding}"
-                            Width="40"
-                            Height="35"
-                            Background="#E74C3C"
-                            Foreground="White"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="BtnDeleteItem_Click"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                    <!-- الإجمالي -->
-                    <Border Grid.Row="2" 
-                            Background="#3498DB" 
-                            CornerRadius="5" 
-                            Padding="15" 
-                            Margin="0,10,0,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                <TextBlock Text="عدد العناصر: " 
-                                           FontSize="16" 
-                                           Foreground="White" 
-                                           FontWeight="SemiBold"/>
-                                <TextBlock x:Name="txtItemsCount" 
-                                           Text="0" 
-                                           FontSize="16" 
-                                           Foreground="White" 
-                                           FontWeight="Bold"/>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <TextBlock Text="الإجمالي الكلي: " 
-                                           FontSize="18" 
-                                           Foreground="White" 
-                                           FontWeight="SemiBold"/>
-                                <TextBlock x:Name="txtTotalAmount" 
-                                           Text="0.00" 
-                                           FontSize="18" 
-                                           Foreground="White" 
-                                           FontWeight="Bold"/>
-                                <TextBlock Text=" ج.م" 
-                                           FontSize="18" 
-                                           Foreground="White" 
-                                           FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
-
-            <!-- ====== الأزرار السفلية ====== -->
-            <Border Grid.Row="4" 
-                    Background="#ECF0F1" 
-                    CornerRadius="0,0,5,5" 
-                    Padding="20" 
-                    Margin="-20,0,-20,-20">
-                <StackPanel Orientation="Horizontal" 
-                            HorizontalAlignment="Center">
-                    <Button x:Name="btnSave"
-                            Content="💾 حفظ الفاتورة"
-                            Width="150"
-                            Height="45"
-                            Margin="0,0,10,0"
-                            Background="#27AE60"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="BtnSave_Click"/>
-
-                    <Button x:Name="btnCancel"
-                            Content="✕ إلغاء"
-                            Width="120"
-                            Height="45"
-                            Margin="0,0,10,0"
-                            Background="#E74C3C"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="BtnCancel_Click"/>
-
-                    <Button x:Name="btnClear"
-                            Content="🔄 مسح الكل"
-                            Width="120"
-                            Height="45"
-                            Background="#95A5A6"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="BtnClear_Click"/>
-
-                    <Button x:Name="btnImportExcel"
-                            Content="📊 استيراد Excel"
-                            Width="150"
-                            Height="45"
-                            Margin="10,0,0,0"
-                            Background="#F39C12"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="BtnImportFromExcel_Click"/>
+            <!-- الأزرار -->
+            <Border Grid.Row="2" Background="#ECF0F1" CornerRadius="0,0,5,5" Padding="15" Margin="-20,0,-20,-20">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button x:Name="btnSave" Content="💾 حفظ" Width="130" Height="42" Margin="0,0,8,0" Background="#27AE60" Style="{StaticResource PrimaryButtonStyle}" Click="BtnSave_Click"/>
+                    <Button x:Name="btnCancel" Content="✕ إلغاء" Width="110" Height="42" Margin="0,0,8,0" Background="#E74C3C" Style="{StaticResource PrimaryButtonStyle}" Click="BtnCancel_Click"/>
+                    <Button x:Name="btnClear" Content="🔄 مسح" Width="110" Height="42" Margin="0,0,8,0" Background="#95A5A6" Style="{StaticResource PrimaryButtonStyle}" Click="BtnClear_Click"/>
+                    <Button x:Name="btnImportExcel" Content="📊 Excel" Width="130" Height="42" Background="#F39C12" Style="{StaticResource PrimaryButtonStyle}" Click="BtnImportFromExcel_Click"/>
                 </StackPanel>
             </Border>
         </Grid>

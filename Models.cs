@@ -2,10 +2,11 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Media.Imaging;
+using System.Windows.Xps.Packaging;
 
 namespace WarehouseSystem.Models
 {
-    // نموذج المنتج
+    // ✅ نموذج المنتج
     public class Product : INotifyPropertyChanged
     {
         private int _productId;
@@ -17,10 +18,7 @@ namespace WarehouseSystem.Models
         private DateTime _createdDate;
         private decimal _stockValue;
         private string _stockStatus;
-
-        // ✅ خصائص الصورة الجديدة
-        private byte[] _productImage;
-        private string _imageFileName;
+        private string _imagePath;
         private BitmapImage _imageSource;
 
         public int ProductId
@@ -77,26 +75,15 @@ namespace WarehouseSystem.Models
             set { _stockStatus = value; OnPropertyChanged(nameof(StockStatus)); }
         }
 
-        // ✅ خصائص الصورة
-        public byte[] ProductImage
+        public string ImagePath
         {
-            get => _productImage;
+            get => _imagePath;
             set
             {
-                _productImage = value;
-                OnPropertyChanged(nameof(ProductImage));
+                _imagePath = value;
+                OnPropertyChanged(nameof(ImagePath));
                 OnPropertyChanged(nameof(HasImage));
                 LoadImageSource();
-            }
-        }
-
-        public string ImageFileName
-        {
-            get => _imageFileName;
-            set
-            {
-                _imageFileName = value;
-                OnPropertyChanged(nameof(ImageFileName));
             }
         }
 
@@ -110,14 +97,12 @@ namespace WarehouseSystem.Models
             }
         }
 
-        public bool HasImage => _productImage != null && _productImage.Length > 0;
-
+        public bool HasImage => !string.IsNullOrEmpty(_imagePath);
         public bool IsLowStock => CurrentStock <= MinimumStock;
 
-        // ✅ تحويل byte[] إلى BitmapImage
         private void LoadImageSource()
         {
-            if (_productImage == null || _productImage.Length == 0)
+            if (string.IsNullOrEmpty(_imagePath))
             {
                 ImageSource = null;
                 return;
@@ -125,21 +110,321 @@ namespace WarehouseSystem.Models
 
             try
             {
-                using (var ms = new MemoryStream(_productImage))
+                string imagesFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProductImages");
+                string fullPath = Path.Combine(imagesFolder, _imagePath);
+
+                if (File.Exists(fullPath))
                 {
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = ms;
+                    bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
                     bitmap.EndInit();
                     bitmap.Freeze();
                     ImageSource = bitmap;
+                }
+                else
+                {
+                    ImageSource = null;
                 }
             }
             catch
             {
                 ImageSource = null;
             }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        protected virtual void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    // ✅ نموذج تفاصيل فاتورة الشراء
+    public class PurchaseInvoiceDetail : INotifyPropertyChanged
+    {
+        private int _detailId;
+        private int _invoiceId;
+        private int _productId;
+        private string _productName;
+        private string _barcode;
+        private int _quantity;
+        private decimal _unitPrice;
+        private decimal _totalPrice;
+        private string _imagePath;
+        private BitmapImage _imageSource;
+
+        public string ImagePath
+        {
+            get => _imagePath;
+            set
+            {
+                _imagePath = value;
+                OnPropertyChanged(nameof(ImagePath));
+                OnPropertyChanged(nameof(HasImage));
+                LoadImageSource();
+            }
+        }
+        public BitmapImage ImageSource
+        {
+            get => _imageSource;
+            private set
+            {
+                _imageSource = value;
+                OnPropertyChanged(nameof(ImageSource));
+            }
+        }
+        public bool HasImage => !string.IsNullOrEmpty(_imagePath);
+        private void LoadImageSource()
+        {
+            if (string.IsNullOrEmpty(_imagePath))
+            {
+                ImageSource = null;
+                return;
+            }
+
+            try
+            {
+                string imagesFolder = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "ProductImages"
+                );
+                string fullPath = Path.Combine(imagesFolder, _imagePath);
+
+                if (File.Exists(fullPath))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+                    bitmap.DecodePixelWidth = 60; // حجم مناسب للداتا جريد
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    ImageSource = bitmap;
+                }
+                else
+                {
+                    ImageSource = null;
+                }
+            }
+            catch
+            {
+                ImageSource = null;
+            }
+        }
+        public int DetailId
+        {
+            get => _detailId;
+            set { _detailId = value; OnPropertyChanged(nameof(DetailId)); }
+        }
+
+        public int InvoiceId
+        {
+            get => _invoiceId;
+            set { _invoiceId = value; OnPropertyChanged(nameof(InvoiceId)); }
+        }
+
+        public int ProductId
+        {
+            get => _productId;
+            set { _productId = value; OnPropertyChanged(nameof(ProductId)); }
+        }
+
+        public string ProductName
+        {
+            get => _productName;
+            set { _productName = value; OnPropertyChanged(nameof(ProductName)); }
+        }
+
+        public string Barcode
+        {
+            get => _barcode;
+            set { _barcode = value; OnPropertyChanged(nameof(Barcode)); }
+        }
+
+        public int Quantity
+        {
+            get => _quantity;
+            set
+            {
+                _quantity = value;
+                OnPropertyChanged(nameof(Quantity));
+                UpdateTotalPrice();
+            }
+        }
+
+        public decimal UnitPrice
+        {
+            get => _unitPrice;
+            set
+            {
+                _unitPrice = value;
+                OnPropertyChanged(nameof(UnitPrice));
+                UpdateTotalPrice();
+            }
+        }
+
+        public decimal TotalPrice
+        {
+            get => _totalPrice;
+            set { _totalPrice = value; OnPropertyChanged(nameof(TotalPrice)); }
+        }
+
+        // ✅ خاصية المسار
+       
+
+        private void UpdateTotalPrice()
+        {
+            TotalPrice = Quantity * UnitPrice;
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        protected virtual void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    // ✅ نموذج تفاصيل فاتورة البيع
+    public class SalesInvoiceDetail : INotifyPropertyChanged
+    {
+        private int _detailId;
+        private int _invoiceId;
+        private int _productId;
+        private string _productName;
+        private string _barcode;
+        private int _quantity;
+        private decimal _unitPrice;
+        private decimal _totalPrice;
+        private string _imagePath;
+        private BitmapImage _imageSource;
+        public string ImagePath
+        {
+            get => _imagePath;
+            set
+            {
+                _imagePath = value;
+                OnPropertyChanged(nameof(ImagePath));
+                OnPropertyChanged(nameof(HasImage));
+                LoadImageSource();
+            }
+        }
+
+        public BitmapImage ImageSource
+        {
+            get => _imageSource;
+            private set
+            {
+                _imageSource = value;
+                OnPropertyChanged(nameof(ImageSource));
+            }
+        }
+
+        public bool HasImage => !string.IsNullOrEmpty(_imagePath);
+
+        private void LoadImageSource()
+        {
+            if (string.IsNullOrEmpty(_imagePath))
+            {
+                ImageSource = null;
+                return;
+            }
+
+            try
+            {
+                string imagesFolder = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "ProductImages"
+                );
+                string fullPath = Path.Combine(imagesFolder, _imagePath);
+
+                if (File.Exists(fullPath))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+                    bitmap.DecodePixelWidth = 60;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    ImageSource = bitmap;
+                }
+                else
+                {
+                    ImageSource = null;
+                }
+            }
+            catch
+            {
+                ImageSource = null;
+            }
+        }
+
+        public int DetailId
+        {
+            get => _detailId;
+            set { _detailId = value; OnPropertyChanged(nameof(DetailId)); }
+        }
+
+        public int InvoiceId
+        {
+            get => _invoiceId;
+            set { _invoiceId = value; OnPropertyChanged(nameof(InvoiceId)); }
+        }
+
+        public int ProductId
+        {
+            get => _productId;
+            set { _productId = value; OnPropertyChanged(nameof(ProductId)); }
+        }
+
+        public string ProductName
+        {
+            get => _productName;
+            set { _productName = value; OnPropertyChanged(nameof(ProductName)); }
+        }
+
+        public string Barcode
+        {
+            get => _barcode;
+            set { _barcode = value; OnPropertyChanged(nameof(Barcode)); }
+        }
+
+        public int Quantity
+        {
+            get => _quantity;
+            set
+            {
+                _quantity = value;
+                OnPropertyChanged(nameof(Quantity));
+                UpdateTotalPrice();
+            }
+        }
+
+        public decimal UnitPrice
+        {
+            get => _unitPrice;
+            set
+            {
+                _unitPrice = value;
+                OnPropertyChanged(nameof(UnitPrice));
+                UpdateTotalPrice();
+            }
+        }
+
+        public decimal TotalPrice
+        {
+            get => _totalPrice;
+            set { _totalPrice = value; OnPropertyChanged(nameof(TotalPrice)); }
+        }
+
+        // ✅ خاصية المسار
+   
+
+        private void UpdateTotalPrice()
+        {
+            TotalPrice = Quantity * UnitPrice;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -308,99 +593,6 @@ namespace WarehouseSystem.Models
         }
     }
 
-    // نموذج تفاصيل فاتورة الشراء
-    public class PurchaseInvoiceDetail : INotifyPropertyChanged
-    {
-        private int _detailId;
-        private int _invoiceId;
-        private int _productId;
-        private string _productName;
-        private string _barcode;
-        private int _quantity;
-        private decimal _unitPrice;
-        private decimal _totalPrice;
-        private byte[] _productImage; // ✅ إضافة الصورة
-
-        public int DetailId
-        {
-            get => _detailId;
-            set { _detailId = value; OnPropertyChanged(nameof(DetailId)); }
-        }
-
-        public int InvoiceId
-        {
-            get => _invoiceId;
-            set { _invoiceId = value; OnPropertyChanged(nameof(InvoiceId)); }
-        }
-
-        public int ProductId
-        {
-            get => _productId;
-            set { _productId = value; OnPropertyChanged(nameof(ProductId)); }
-        }
-
-        public string ProductName
-        {
-            get => _productName;
-            set { _productName = value; OnPropertyChanged(nameof(ProductName)); }
-        }
-
-        public string Barcode
-        {
-            get => _barcode;
-            set { _barcode = value; OnPropertyChanged(nameof(Barcode)); }
-        }
-
-        public int Quantity
-        {
-            get => _quantity;
-            set
-            {
-                _quantity = value;
-                OnPropertyChanged(nameof(Quantity));
-                UpdateTotalPrice();
-            }
-        }
-
-        public decimal UnitPrice
-        {
-            get => _unitPrice;
-            set
-            {
-                _unitPrice = value;
-                OnPropertyChanged(nameof(UnitPrice));
-                UpdateTotalPrice();
-            }
-        }
-
-        public decimal TotalPrice
-        {
-            get => _totalPrice;
-            set { _totalPrice = value; OnPropertyChanged(nameof(TotalPrice)); }
-        }
-
-        // ✅ خاصية الصورة
-        public byte[] ProductImage
-        {
-            get => _productImage;
-            set
-            {
-                _productImage = value;
-                OnPropertyChanged(nameof(ProductImage));
-            }
-        }
-
-        private void UpdateTotalPrice()
-        {
-            TotalPrice = Quantity * UnitPrice;
-        }
-
-        public event PropertyChangedEventHandler PropertyChanged;
-        protected virtual void OnPropertyChanged(string propertyName)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
-    }
     // نموذج حركة المخزون
     public class StockMovement : INotifyPropertyChanged
     {
@@ -540,98 +732,6 @@ namespace WarehouseSystem.Models
         {
             get => _createdDate;
             set { _createdDate = value; OnPropertyChanged(nameof(CreatedDate)); }
-        }
-
-        public event PropertyChangedEventHandler PropertyChanged;
-        protected virtual void OnPropertyChanged(string propertyName)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
-    }
-
-    // نموذج تفاصيل فاتورة البيع
-    public class SalesInvoiceDetail : INotifyPropertyChanged
-    {
-        private int _detailId;
-        private int _invoiceId;
-        private int _productId;
-        private string _productName;
-        private string _barcode;
-        private int _quantity;
-        private decimal _unitPrice;
-        private decimal _totalPrice;
-        private byte[] _productImage;
-        public byte[] ProductImage
-        {
-            get => _productImage;
-            set
-            {
-                _productImage = value;
-                OnPropertyChanged(nameof(ProductImage));
-            }
-        }
-
-        public int DetailId
-        {
-            get => _detailId;
-            set { _detailId = value; OnPropertyChanged(nameof(DetailId)); }
-        }
-
-        public int InvoiceId
-        {
-            get => _invoiceId;
-            set { _invoiceId = value; OnPropertyChanged(nameof(InvoiceId)); }
-        }
-
-        public int ProductId
-        {
-            get => _productId;
-            set { _productId = value; OnPropertyChanged(nameof(ProductId)); }
-        }
-
-        public string ProductName
-        {
-            get => _productName;
-            set { _productName = value; OnPropertyChanged(nameof(ProductName)); }
-        }
-
-        public string Barcode
-        {
-            get => _barcode;
-            set { _barcode = value; OnPropertyChanged(nameof(Barcode)); }
-        }
-
-        public int Quantity
-        {
-            get => _quantity;
-            set
-            {
-                _quantity = value;
-                OnPropertyChanged(nameof(Quantity));
-                UpdateTotalPrice();
-            }
-        }
-
-        public decimal UnitPrice
-        {
-            get => _unitPrice;
-            set
-            {
-                _unitPrice = value;
-                OnPropertyChanged(nameof(UnitPrice));
-                UpdateTotalPrice();
-            }
-        }
-
-        public decimal TotalPrice
-        {
-            get => _totalPrice;
-            set { _totalPrice = value; OnPropertyChanged(nameof(TotalPrice)); }
-        }
-
-        private void UpdateTotalPrice()
-        {
-            TotalPrice = Quantity * UnitPrice;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

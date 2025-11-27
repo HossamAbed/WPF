@@ -346,41 +346,97 @@
                     </DataGrid.Resources>
                     <DataGrid.Columns>
 
-                        <DataGridTemplateColumn Header="الصورة" Width="80">
+                        <!-- عمود الصورة المحسّن -->
+                        <!-- عمود الصورة المحسّن والمضبوط -->
+                        <DataGridTemplateColumn Header="الصورة" Width="90">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Border Width="60" Height="60" 
-                            CornerRadius="5"
-                            BorderBrush="#DDD" 
-                            BorderThickness="1"
-                            Margin="5">
+                                    <Border Width="70" 
+                    Height="70" 
+                    CornerRadius="5"
+                    BorderBrush="#E0E0E0" 
+                    BorderThickness="1"
+                    Background="White"
+                    Cursor="Hand"
+                    MouseLeftButtonDown="ProductImage_Click"
+                    Tag="{Binding}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="3" 
+                                     ShadowDepth="1" 
+                                     Opacity="0.2"
+                                     Color="#000000"/>
+                                        </Border.Effect>
+
                                         <Grid>
-                                            <!-- الصورة -->
+                                            <!-- الصورة الحقيقية -->
                                             <Image Source="{Binding ImageSource}"
-                                   Stretch="Uniform"
-                                   Visibility="{Binding HasImage, 
-                                              Converter={StaticResource BoolToVisibilityConverter}}"
-                                   Cursor="Hand"
-                                   MouseLeftButtonDown="ProductImage_Click">
-                                                <Image.ToolTip>
-                                                    <ToolTip>
-                                                        <Image Source="{Binding ImageSource}" 
-                                               Width="200" Height="200"
-                                               Stretch="Uniform"/>
-                                                    </ToolTip>
-                                                </Image.ToolTip>
+                           Stretch="Uniform"
+                           StretchDirection="Both">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasImage}" Value="False">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
                                             </Image>
 
-                                            <!-- أيقونة افتراضية -->
-                                            <TextBlock Text="📦"
-                                      FontSize="30"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Foreground="#CCC"></TextBlock>
-                                      <!--Visibility="{Binding HasImage, 
-                                                 Converter={StaticResource InverseBoolToVisibilityConverter}}"/>-->
+                                            <!-- أيقونة افتراضية عند عدم وجود صورة -->
+                                            <Viewbox Width="40" Height="40">
+                                                <TextBlock Text="📦"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Foreground="#BDBDBD">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasImage}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Viewbox>
+
+                                            <!-- تأثير Hover -->
+                                            <Border x:Name="hoverOverlay"
+                            Background="#40000000"
+                            CornerRadius="5"
+                            Visibility="Collapsed">
+                                                <Viewbox Width="30" Height="30">
+                                                    <TextBlock Text="🔍"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Foreground="White"/>
+                                                </Viewbox>
+                                            </Border>
                                         </Grid>
+
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="BorderBrush" Value="#2196F3"/>
+                                                        <Setter Property="BorderThickness" Value="2"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
                                     </Border>
+
+                                    <!-- Trigger للـ Hover Effect -->
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=IsMouseOver}" Value="True">
+                                            <Setter TargetName="hoverOverlay" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

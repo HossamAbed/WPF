@@ -113,7 +113,8 @@ namespace WarehouseSystem.Data
                     CreatedDate DATETIME DEFAULT GETDATE()
                 )";
 
-                    // ✅ إنشاء جدول المنتجات مع أعمدة الصور
+                   
+                    // ✅ إنشاء جدول المنتجات مع ImagePath بدل Binary
                     string createProductsTable = @"
                 CREATE TABLE Products (
                     ProductId INT IDENTITY(1,1) PRIMARY KEY,
@@ -121,8 +122,7 @@ namespace WarehouseSystem.Data
                     ProductName NVARCHAR(100) NOT NULL,
                     ReferencePrice DECIMAL(10,2) NOT NULL DEFAULT 0,
                     MinimumStock INT DEFAULT 5,
-                    ProductImage VARBINARY(MAX) NULL,
-                    ImageFileName NVARCHAR(255) NULL,
+                    ImagePath NVARCHAR(500) NULL,
                     CreatedDate DATETIME DEFAULT GETDATE()
                 )";
 
@@ -229,8 +229,6 @@ namespace WarehouseSystem.Data
                 return false;
             }
         }
-
-
         private void CreateIndexes(SqlConnection connection)
         {
             string[] indexes = {
@@ -253,6 +251,27 @@ namespace WarehouseSystem.Data
                 {
                     // تجاهل أخطاء الفهارس إذا كانت موجودة
                 }
+            }
+        }
+        public static byte[] LoadProductImage(string imagePath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(imagePath)) return null;
+
+                string imagesFolder = DatabaseHelper.GetProductImagesFolder();
+                string fullPath = Path.Combine(imagesFolder, imagePath);
+
+                if (File.Exists(fullPath))
+                {
+                    return File.ReadAllBytes(fullPath);
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
             }
         }
 

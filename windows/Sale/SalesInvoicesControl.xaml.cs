@@ -248,7 +248,9 @@ namespace WarehouseSystem.Views
                 InvoiceNumber = selectedInvoice.InvoiceNumber,
                 InvoiceDate = selectedInvoice.InvoiceDate,
                 CustomerName = selectedInvoice.CustomerName,
-                TotalAmount = selectedInvoice.TotalAmount
+                TotalAmount = selectedInvoice.TotalAmount,
+                Note = selectedInvoice.Notes
+
             };
 
             var selectedInvoiceDetails = _salesService.GetSalesInvoiceDetails(selectedInvoice.InvoiceId);
@@ -291,7 +293,8 @@ namespace WarehouseSystem.Views
                 InvoiceNumber = selectedInvoice.InvoiceNumber,
                 InvoiceDate = selectedInvoice.InvoiceDate,
                 CustomerName = selectedInvoice.CustomerName,
-                TotalAmount = selectedInvoice.TotalAmount
+                TotalAmount = selectedInvoice.TotalAmount,
+                Note = selectedInvoice.Notes
             };
 
             var selectedInvoiceDetails = _salesService.GetSalesInvoiceDetails(selectedInvoice.InvoiceId);
@@ -302,6 +305,7 @@ namespace WarehouseSystem.Views
                 ProductName = d.ProductName,
                 Quantity = d.Quantity,
                 UnitPrice = d.UnitPrice,
+                
 
             }).ToList();
 
